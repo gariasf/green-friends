@@ -87,9 +87,9 @@ export function createPlant(db: Db, input: NewPlant, now: Date = new Date()): Pl
       deletedAt: null,
     };
   });
-  db.transaction((tx) => {
-    tx.insert(plants).values(plant).run();
-    if (seeded.length > 0) tx.insert(careEvents).values(seeded).run();
+  db.transaction((transaction) => {
+    transaction.insert(plants).values(plant).run();
+    if (seeded.length > 0) transaction.insert(careEvents).values(seeded).run();
   });
   return getPlant(db, plant.id);
 }
@@ -156,13 +156,19 @@ export function deletePlant(db: Db, files: PhotoFiles, id: string, now: Date = n
   getPlant(db, id);
   const stamp = now.toISOString();
   const tombstone = { updatedAt: stamp, deletedAt: stamp };
-  const { plant, filenames } = db.transaction((tx) => {
-    tx.update(careEvents)
+  const { plant, filenames } = db.transaction((transaction) => {
+    transaction
+      .update(careEvents)
       .set(tombstone)
       .where(and(eq(careEvents.plantId, id), isNull(careEvents.deletedAt)))
       .run();
-    const filenames = deletePhotos(tx, id, stamp);
-    const plant = tx.update(plants).set(tombstone).where(eq(plants.id, id)).returning().get();
+    const filenames = deletePhotos(transaction, id, stamp);
+    const plant = transaction
+      .update(plants)
+      .set(tombstone)
+      .where(eq(plants.id, id))
+      .returning()
+      .get();
     return { plant, filenames };
   });
   removePhotoFiles(files, filenames);

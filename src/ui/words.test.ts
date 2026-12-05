@@ -377,7 +377,7 @@ describe("Coming up's calendar, in full words", () => {
 
 describe('Synced, how long ago', () => {
   const now = new Date('2026-10-14T16:00:00Z');
-  const ago = (ms: number) => syncedAgo(new Date(now.getTime() - ms), now);
+  const ago = (elapsedMs: number) => syncedAgo(new Date(now.getTime() - elapsedMs), now);
   it('counts minutes, then hours, then days, each rounded down', () => {
     expect(ago(59_000)).toBe('just now');
     expect(ago(60_000)).toBe('1\u00a0min ago');

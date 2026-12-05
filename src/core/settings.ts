@@ -38,12 +38,12 @@ const FIRST_LAUNCH = {
 } satisfies Omit<Settings, 'id'>;
 
 export function eraseAllData(db: Db, files: PhotoFiles): void {
-  db.transaction((tx) => {
-    tx.delete(careEvents).run();
-    tx.delete(photos).run();
-    tx.delete(plants).run();
+  db.transaction((transaction) => {
+    transaction.delete(careEvents).run();
+    transaction.delete(photos).run();
+    transaction.delete(plants).run();
     // A DELETE without WHERE reports no rows to change listeners: this update is what they hear.
-    tx.update(settings).set(FIRST_LAUNCH).where(eq(settings.id, SETTINGS_ID)).run();
+    transaction.update(settings).set(FIRST_LAUNCH).where(eq(settings.id, SETTINGS_ID)).run();
   });
   files.removeAll();
 }

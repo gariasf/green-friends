@@ -91,9 +91,9 @@ export function setPlantPhoto(
   // The file goes in before its row and out after it, so no live row ever lacks its file.
   // ponytail: a failure in between leaves an orphan file; sweep the folder if orphans ever matter.
   files.store(source, photo.filename);
-  const replaced = db.transaction((tx) => {
-    const old = deletePhotos(tx, plantId, stamp);
-    tx.insert(photos).values(photo).run();
+  const replaced = db.transaction((transaction) => {
+    const old = deletePhotos(transaction, plantId, stamp);
+    transaction.insert(photos).values(photo).run();
     return old;
   });
   removePhotoFiles(files, replaced);
@@ -118,10 +118,14 @@ export function photosWithoutFocus(db: Db): Pick<Photo, 'id' | 'filename'>[] {
 }
 
 // The caller removes the returned files only once its transaction commits.
-export function deletePhotos(tx: Db, plantId: string, stamp: string): string[] {
+export function deletePhotos(transaction: Db, plantId: string, stamp: string): string[] {
   const live = and(eq(photos.plantId, plantId), isNull(photos.deletedAt));
-  const filenames = tx.select({ filename: photos.filename }).from(photos).where(live).all();
-  tx.update(photos).set({ updatedAt: stamp, deletedAt: stamp }).where(live).run();
+  const filenames = transaction
+    .select({ filename: photos.filename })
+    .from(photos)
+    .where(live)
+    .all();
+  transaction.update(photos).set({ updatedAt: stamp, deletedAt: stamp }).where(live).run();
   return filenames.map((row) => row.filename);
 }
 
@@ -169,8 +173,8 @@ function validateFocus({ x, y, aspect }: Focus): void {
   }
 }
 
-export function keepNewestPhotos(tx: Db, stamp: string): void {
-  const live = tx
+export function keepNewestPhotos(transaction: Db, stamp: string): void {
+  const live = transaction
     .select()
     .from(photos)
     .where(isNull(photos.deletedAt))
@@ -182,7 +186,8 @@ export function keepNewestPhotos(tx: Db, stamp: string): void {
       kept.add(photo.plantId);
       continue;
     }
-    tx.update(photos)
+    transaction
+      .update(photos)
       .set({ updatedAt: stamp, deletedAt: stamp })
       .where(eq(photos.id, photo.id))
       .run();

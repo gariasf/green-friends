@@ -52,12 +52,12 @@ export function importExport(
       written.push(filename);
       files.write(filename, archive[`photos/${filename}`]);
     }
-    db.transaction((tx) => {
-      upsert(tx, plants, winners.plants);
-      upsert(tx, careEvents, winners.careEvents);
-      upsert(tx, photos, winners.photos);
-      upsert(tx, settings, winners.settings);
-      keepNewestPhotos(tx, now.toISOString());
+    db.transaction((transaction) => {
+      upsert(transaction, plants, winners.plants);
+      upsert(transaction, careEvents, winners.careEvents);
+      upsert(transaction, photos, winners.photos);
+      upsert(transaction, settings, winners.settings);
+      keepNewestPhotos(transaction, now.toISOString());
     });
   } catch (error) {
     removePhotoFiles(files, written);
@@ -138,9 +138,9 @@ type ExportRows = ReturnType<typeof bringForward>;
 function speciesNames(speciesRefs: unknown): Map<string, string | null> {
   if (!Array.isArray(speciesRefs)) throw new Error('No species_refs');
   return new Map(
-    speciesRefs.map((ref) => {
-      const name = ref?.colloquial_name;
-      return [ref?.id, typeof name === 'string' ? name : null];
+    speciesRefs.map((reference) => {
+      const name = reference?.colloquial_name;
+      return [reference?.id, typeof name === 'string' ? name : null];
     }),
   );
 }
@@ -217,9 +217,9 @@ function newer<Row extends { id: string; updatedAt: string }>(local: Row[], rows
   });
 }
 
-function upsert<T extends Table>(tx: Db, table: T, rows: T['$inferSelect'][]): void {
+function upsert<T extends Table>(transaction: Db, table: T, rows: T['$inferSelect'][]): void {
   for (const row of rows) {
     const set = row as SQLiteUpdateSetSource<T>;
-    tx.insert(table).values(row).onConflictDoUpdate({ target: table.id, set }).run();
+    transaction.insert(table).values(row).onConflictDoUpdate({ target: table.id, set }).run();
   }
 }

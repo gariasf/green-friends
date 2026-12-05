@@ -33,9 +33,9 @@ export function searchSpecies(db: Db, query: string, others?: OtherNames): Speci
   const needle = fold(query);
   if (!needle) return [];
   const catalog = listSpecies(db);
-  const found = ranked(catalog, (s) => {
-    const colloquial = fold(s.colloquialName);
-    const scientific = fold(s.scientificName);
+  const found = ranked(catalog, (entry) => {
+    const colloquial = fold(entry.colloquialName);
+    const scientific = fold(entry.scientificName);
     if (colloquial.startsWith(needle)) return 0;
     if (colloquial.includes(` ${needle}`)) return 1;
     if (` ${scientific}`.includes(` ${needle}`)) return 2;
@@ -43,18 +43,22 @@ export function searchSpecies(db: Db, query: string, others?: OtherNames): Speci
     return null;
   });
   if (found.length > 0 || !others) return found;
-  return ranked(catalog, (s) => {
-    const hits = (others.get(s.id) ?? []).filter((name) => ` ${name}`.includes(` ${needle}`));
+  return ranked(catalog, (entry) => {
+    const hits = (others.get(entry.id) ?? []).filter((name) => ` ${name}`.includes(` ${needle}`));
     return hits.length > 0 ? -hits.length : null;
   });
 }
 
-function ranked(catalog: Species[], rank: (s: Species) => number | null): Species[] {
+function ranked(catalog: Species[], rank: (entry: Species) => number | null): Species[] {
   return catalog
-    .map((s) => ({ s, rank: rank(s) }))
-    .filter((match): match is { s: Species; rank: number } => match.rank !== null)
-    .sort((a, b) => a.rank - b.rank || a.s.colloquialName.length - b.s.colloquialName.length)
-    .map(({ s }) => s);
+    .map((entry) => ({ entry, rank: rank(entry) }))
+    .filter((match): match is { entry: Species; rank: number } => match.rank !== null)
+    .sort(
+      (first, second) =>
+        first.rank - second.rank ||
+        first.entry.colloquialName.length - second.entry.colloquialName.length,
+    )
+    .map(({ entry }) => entry);
 }
 
 function fold(name: string): string {
@@ -80,11 +84,12 @@ export function getSpeciesDatasetVersion(db: Db): number {
 
 export function seedSpecies(db: Db, dataset: SpeciesDataset): boolean {
   if (dataset.version <= getSpeciesDatasetVersion(db)) return false;
-  db.transaction((tx) => {
-    tx.delete(species).run();
+  db.transaction((transaction) => {
+    transaction.delete(species).run();
     // ponytail: one INSERT; SQLite takes 32766 bound values (~3600 species), chunk past that.
-    tx.insert(species).values(dataset.species).run();
-    tx.insert(speciesDataset)
+    transaction.insert(species).values(dataset.species).run();
+    transaction
+      .insert(speciesDataset)
       .values({ id: SEEDED_ROW_ID, version: dataset.version })
       .onConflictDoUpdate({ target: speciesDataset.id, set: { version: dataset.version } })
       .run();

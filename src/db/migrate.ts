@@ -13,11 +13,11 @@ const steps = migrationBundle.journal.entries.map((entry) => {
 
 export function migrate(db: Db, to: number = steps.length): void {
   for (let version = getSchemaVersion(db); version < to; version++) {
-    db.transaction((tx) => {
+    db.transaction((transaction) => {
       for (const statement of steps[version].split('--> statement-breakpoint')) {
-        tx.run(sql.raw(statement));
+        transaction.run(sql.raw(statement));
       }
-      tx.run(sql.raw(`PRAGMA user_version = ${version + 1}`));
+      transaction.run(sql.raw(`PRAGMA user_version = ${version + 1}`));
     });
   }
 }

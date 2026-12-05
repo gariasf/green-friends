@@ -45,20 +45,20 @@ export function SpeciesSearch({
         clearButtonMode="while-editing"
         returnKeyType="search"
       />
-      {matches.map((s, index) => {
-        const scientific = scientificBeneath(s.colloquialName, s.scientificName);
+      {matches.map((match, index) => {
+        const scientific = scientificBeneath(match.colloquialName, match.scientificName);
         return (
           <Pressable
-            key={s.id}
+            key={match.id}
             accessibilityRole="button"
             style={({ pressed }) => [
               styles.match,
               index > 0 && group.divider,
               pressed && pressedStyle.row,
             ]}
-            onPress={() => onPick(s)}
+            onPress={() => onPick(match)}
           >
-            <Text style={text.body}>{s.colloquialName}</Text>
+            <Text style={text.body}>{match.colloquialName}</Text>
             {scientific && <Text style={styles.scientific}>{scientific}</Text>}
           </Pressable>
         );

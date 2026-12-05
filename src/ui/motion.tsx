@@ -19,8 +19,9 @@ import Animated, {
 const SPRING = { damping: 14, stiffness: 220, mass: 0.8 };
 
 // A cross-fade that plays under Reduce Motion too, since it moves nothing.
-const fadeIn = (ms: number) => FadeIn.duration(ms).reduceMotion(ReduceMotion.Never);
-const fadeOut = (ms: number) => FadeOut.duration(ms).reduceMotion(ReduceMotion.Never);
+const fadeIn = (durationMs: number) => FadeIn.duration(durationMs).reduceMotion(ReduceMotion.Never);
+const fadeOut = (durationMs: number) =>
+  FadeOut.duration(durationMs).reduceMotion(ReduceMotion.Never);
 
 export function useListMotion() {
   const reduced = useReducedMotion();

@@ -547,7 +547,7 @@ describe('Sync keys and Snapshots', () => {
   test('keys travel as unpadded base64url, as a Pairing link carries them', () => {
     const key = fromBase64url(fixture.key);
 
-    expect(key).toEqual(Uint8Array.from({ length: 32 }, (_, i) => i));
+    expect(key).toEqual(Uint8Array.from({ length: 32 }, (_, index) => index));
     expect(toBase64url(key)).toBe(fixture.key);
     expect(toBase64url(new Uint8Array([0xfb, 0xff]))).toBe('-_8');
   });

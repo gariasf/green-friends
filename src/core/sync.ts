@@ -164,10 +164,10 @@ export function createSync({
       const snapshot = await seal(buildExport(db, files, appVersion, now()));
       if (snapshot.length > SNAPSHOT_CAP_BYTES) {
         // Rounded up, so a Snapshot just over the cap never reads as 25.0 MB.
-        const mb = (Math.ceil((snapshot.length / 1024 / 1024) * 10) / 10).toFixed(1);
+        const megabytes = (Math.ceil((snapshot.length / 1024 / 1024) * 10) / 10).toFixed(1);
         return fail(
           'tooBig',
-          `Too big to sync: ${mb} MB, over the 25 MB a Snapshot can hold`,
+          `Too big to sync: ${megabytes} MB, over the 25 MB a Snapshot can hold`,
           false,
         );
       }
@@ -288,5 +288,5 @@ export function toBase64url(bytes: Uint8Array): string {
 
 export function fromBase64url(text: string): Uint8Array {
   const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
