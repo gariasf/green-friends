@@ -38,10 +38,8 @@ type State =
       kind: 'garden';
       garden: Garden;
       takenAt: Date | null;
-      /** Which upload the shown Snapshot is (snapshotVersion), to tell a newer one. */
       version: string | null;
       pairKey: Uint8Array;
-      /** The made-up Garden (`?sample`, dev only), which no relay follows. */
       sample?: true;
     };
 
@@ -62,14 +60,8 @@ const NO_GARDEN = {
   line: "Nothing has synced with this Pairing link, or Sync was reset since. Turn Sync on in Green Friends' Settings, or open the Pairing link it shows now.",
 } as const;
 
-/** sql.js, compiled once for every Snapshot the page opens; tried again after a failure. */
 let sqlJs: Promise<SqlJsStatic> | undefined;
 
-/**
- * The key from a Pairing link just opened, kept and cleared from the address bar, or the one kept
- * before. A browser that won't keep it (a private window) keeps the link as it is instead, so a
- * reload still finds the key.
- */
 // ponytail: a key only in the link leaves the address bar at the first tab, so a reload there asks
 // to pair again; keep it in sessionStorage if that ever matters.
 async function pairingKey(): Promise<Uint8Array | undefined> {
@@ -79,7 +71,7 @@ async function pairingKey(): Promise<Uint8Array | undefined> {
     await storeKey(fromLink);
     history.replaceState(null, '', location.pathname + location.search);
   } catch {
-    // Kept in the link only.
+    // A browser that won't keep the key leaves it in the address bar, so a reload finds it.
   }
   return fromLink;
 }
@@ -92,7 +84,6 @@ function loadSqlJs(): Promise<SqlJsStatic> {
   return sqlJs;
 }
 
-/** The latest Snapshot under `key`, opened; throws as loadSnapshot and openGarden do. */
 async function open(key: Uint8Array): Promise<State> {
   const [snapshot, SQL] = await Promise.all([loadSnapshot(key), loadSqlJs()]);
   if (!snapshot) return NO_GARDEN;
@@ -105,7 +96,6 @@ async function open(key: Uint8Array): Promise<State> {
   };
 }
 
-/** What the page says of a Snapshot it can't open. */
 function cantOpen(error: unknown): Message {
   if (error instanceof NewerExportError) {
     return {
@@ -135,15 +125,8 @@ async function load(): Promise<State> {
   return open(key).catch(cantOpen);
 }
 
-/** How often an open page asks the relay whether a newer Snapshot came (spec #99). */
 const CHECK_MS = 30_000;
 
-/**
- * Keeps the shown Garden the latest Snapshot's (spec #99): when the tab comes back into view or
- * the browser back online, and every CHECK_MS while it shows, it asks the relay which upload the
- * latest Snapshot is (a HEAD, so nothing downloads) and opens a newer one in place of the shown. Each
- * check moves `now` on, for Synced's "2 min ago" and Today's day; `failed` holds until one passes.
- */
 function useFollow(state: State, setState: (state: State) => void) {
   const [now, setNow] = useState(() => new Date());
   const [failed, setFailed] = useState(false);
@@ -166,8 +149,6 @@ function useFollow(state: State, setState: (state: State) => void) {
         if (next) setState(next);
         setFailed(false);
       } catch (error) {
-        // A newer Snapshot that won't open says why, as at load; a relay out of reach keeps the
-        // Garden shown, noted beside Synced.
         if (left) return;
         if (error instanceof NewerExportError) setState(cantOpen(error));
         else setFailed(true);
@@ -217,8 +198,7 @@ export function App() {
   }, [reload]);
 
   const { now, failed } = useFollow(state, setState);
-  // A Garden a newer Snapshot replaced is closed once the new one shows. A ref rather than an
-  // effect's cleanup, which StrictMode runs on a Garden still shown.
+  // A ref, not an effect's cleanup: StrictMode runs cleanups on a Garden still shown.
   const shownGarden = useRef<Garden | null>(null);
   useEffect(() => {
     const garden = state.kind === 'garden' ? state.garden : null;
@@ -292,12 +272,6 @@ class GardenBoundary extends Component<{ children: ReactNode }, { failure: Messa
 
 const SYNCED = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-/**
- * The Garden's screens in the shell (spec #41): a sidebar with the app's mark and name, Today and
- * Garden with their counts, and how long ago the Snapshot was taken at its foot, as of `now`
- * (spec #99); below 60rem, a top bar. Beside it one page (spec #72): Today, the Garden, or a plant
- * at its own address.
- */
 function GardenView({
   garden,
   takenAt,
@@ -380,7 +354,6 @@ function GardenView({
             <span className="count quiet">{plants}</span>
           </a>
         </nav>
-        {/* The Pairing link as the app takes it, for a phone to pair and restore from (#40). */}
         <a className="open-app" href={`${APP_PAIRING_LINK}#k=${toBase64url(pairKey)}`}>
           Open in Green Friends
         </a>

@@ -1,11 +1,5 @@
 import type { ReactNode } from 'react';
 
-/**
- * The frame every screen shares (spec #72): breadcrumbs on a plant's pages, sections under a
- * sentence-case heading with a note on its right and a rule beneath, and a plain toggle.
- */
-
-/** Where a plant's page sits: links back up, then where you are, as plain words. */
 export function Breadcrumbs({ trail }: { trail: [label: string, href?: string][] }) {
   return (
     <nav className="crumbs" aria-label="Breadcrumbs">
@@ -19,7 +13,6 @@ export function Breadcrumbs({ trail }: { trail: [label: string, href?: string][]
   );
 }
 
-/** A section: its heading, what it counts or says on the right, and a rule beneath both. */
 export function Section({
   id,
   title,
@@ -42,7 +35,6 @@ export function Section({
   );
 }
 
-/** Two or three choices as a plain bordered toggle, the chosen one on the fill. */
 export function Toggle<T extends string>({
   label,
   options,

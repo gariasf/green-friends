@@ -1,8 +1,4 @@
-/*
- * The privacy policy and the support page (spec #106): plain pages beside the Web view, served as
- * they are, not built by Vite. Their colours repeat a few of web/src/app.css's, which mirror
- * src/ui/theme.ts.
- */
+/* Colours repeat src/ui/theme.ts's by hand: change one there, then here. */
 :root {
   color-scheme: light dark;
   --background: #f5f2e9;

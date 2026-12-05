@@ -56,15 +56,8 @@ import { GuideSection, seasonMonths, SymptomsView, SymptomView, type PlantView }
 import { CareIcon, GuideIcon, objectPosition, Thumb } from './icons';
 import { planDays } from './plan';
 
-/** A photo's address in this page, by its filename; none for a plant without one. */
 export type PhotoUrl = (filename: string | null) => string | undefined;
 
-/**
- * Today (spec #72, #76): the browser's day, then how many plants need you as the heading over each
- * plant that Needs Attention, a card with what is Due or Overdue and by how much, then Coming up,
- * two weeks from this week's Monday as a calendar. Read-only, so a plant opens its page rather
- * than logging care.
- */
 export function Today({
   garden,
   photoUrl,
@@ -76,7 +69,6 @@ export function Today({
 }) {
   const inCare = useMemo(() => evaluateCare(garden.db, today), [garden, today]);
   const plants = inCare.filter(needsAttention);
-  // Weeks start on Monday.
   const monday = shiftDays(today, -((localNoon(today).getDay() + 6) % 7));
   const plan = useMemo(() => planDays(garden.db, today, monday, 14), [garden, today, monday]);
   const date = localNoon(today).toLocaleDateString(undefined, {
@@ -112,7 +104,6 @@ export function Today({
                     <span className="name">{plant.displayName}</span>
                     <ul className="due">
                       {dueCare(plant).map(({ type, daysOverdue }) => (
-                        // Two lines, always, so every card keeps one shape at any width.
                         <li key={type}>
                           <CareIcon type={type} size={16} />
                           <span className="due-words">
@@ -142,14 +133,12 @@ export function Today({
   );
 }
 
-/** Which plants the Garden shows: kept by the shell, so a plant's page and back loses neither. */
 export type GardenFilter = { show: 'all' | 'needYou'; query: string };
 
 const SIZES = { S: '9rem', M: '13rem', L: '18rem' } as const;
 type Size = keyof typeof SIZES;
 const SIZE_KEY = 'garden-photo-size';
 
-/** The photo size this browser chose last; M where it chose none or keeps nothing. */
 function storedSize(): Size {
   try {
     const kept = localStorage.getItem(SIZE_KEY);
@@ -159,11 +148,6 @@ function storedSize(): Size {
   }
 }
 
-/**
- * The Garden, a page of its own (spec #72): every plant in care by Display Name as a grid of
- * square photos across the window (spec #61), each over what's Due or Overdue, or its next care;
- * above it, All | Needs you, a search by name (`/` to reach it) and the photos' size.
- */
 export function GardenPage({
   garden,
   photoUrl,
@@ -287,13 +271,6 @@ export function GardenPage({
   );
 }
 
-/**
- * A plant on a page of its own (spec #72), its status first (spec #76): its names, then the Care
- * card, each care type's interval, status and when it was last done, whose schedule it follows,
- * its Pot and Something wrong?; the photo in a rail beside it; then its Care Guide (spec #48) and
- * its Care Log. By `view`, its Symptoms or one Symptom instead. The Web view lists only plants in
- * care, so a link to any other says so.
- */
 export function PlantDetail({
   garden,
   id,
@@ -417,7 +394,7 @@ export function PlantDetail({
 
         <div className="plant-rail">
           {photo ? (
-            // Framed on its Focal point both as the rail's 4:5 and as one column's 16:9 band.
+            // The frames app.css gives .plant-photo: 4:5 in the rail, 16:9 as a band.
             <img
               className="plant-photo"
               src={photo}
@@ -455,7 +432,6 @@ export function PlantDetail({
   );
 }
 
-/** A care type's interval in today's Season: "Every 7 days", "Every 24 months", Paused, or none. */
 function intervalLine(type: CareType, schedule: CareSchedule, season: SeasonOn['season']): string {
   if (type === 'repot') {
     const months = schedule.repottingMonths;
@@ -467,7 +443,6 @@ function intervalLine(type: CareType, schedule: CareSchedule, season: SeasonOn['
   return days === null ? PAUSED : everyLine(days, 'day');
 }
 
-/** A Care Event: its day, what was done, its details, and how long ago. */
 function CareLogRow({ event, today }: { event: CareEvent; today: string }) {
   const detail = [potLine(event.potSizeCm, event.soil), event.note].filter(Boolean).join(' · ');
   return (
@@ -485,7 +460,6 @@ function CareLogRow({ event, today }: { event: CareEvent; today: string }) {
   );
 }
 
-/** The scientific name beneath a Display Name, unless it says the same. */
 function Scientific({ name, scientificName }: { name: string; scientificName: string | null }) {
   const scientific = scientificBeneath(name, scientificName);
   return scientific && <span className="scientific">{scientific}</span>;
@@ -500,7 +474,6 @@ function Empty({ title, line }: { title: string; line?: string }) {
   );
 }
 
-/** A pot's size and soil, those it has: "21 cm pot · Aroid mix". */
 function potLine(sizeCm: number | null, soil: string | null): string {
   return [sizeCm !== null && `${sizeCm} cm pot`, soil].filter(Boolean).join(' · ');
 }

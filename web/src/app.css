@@ -1,38 +1,30 @@
-/*
- * The app's colours, mirrored from src/ui/theme.ts, which stays their source: change one there,
- * then here. --hero-*, --now and --pill-* are the Web view's own.
- *
- * One reason per surface (spec #76): an outline groups, a fill selects, a tint is now, and each
- * page's one hero (the Care card, Today's cards, the Garden's search) is raised on a firmer
- * outline with a barely-there shadow. Nothing else is white or casts a shadow.
- */
+/* Colours and radii mirror src/ui/theme.ts by hand: change one there, then here. */
 :root {
-  --background: #f5f2e9; /* the warm ground */
-  --surface: #faf7ef; /* a tinted step: the calendar */
-  --raised: #fffdf8; /* a page's hero */
-  --label: #1f1c16; /* warm ink */
+  --background: #f5f2e9;
+  --surface: #faf7ef;
+  --raised: #fffdf8;
+  --label: #1f1c16;
   --secondary-label: #675f51;
-  --separator: rgb(70 56 24 / 0.12); /* warm hairlines, between rows */
-  --fill: rgb(120 100 60 / 0.09); /* what's chosen, and hover */
-  --outline: rgb(70 56 24 / 0.16); /* a group */
+  --separator: rgb(70 56 24 / 0.12);
+  --fill: rgb(120 100 60 / 0.09);
+  --outline: rgb(70 56 24 / 0.16);
   --hero-outline: rgb(70 56 24 / 0.22);
   --hero-shadow: 0 1px 2px rgb(70 56 24 / 0.05), 0 4px 14px -8px rgb(70 56 24 / 0.14);
-  --tint: #417777; /* Dark Medici Blue */
-  --tint-soft: #c0b490; /* Ecru */
-  --caution: #681916; /* Hay's Russet */
+  --tint: #417777;
+  --tint-soft: #c0b490;
+  --caution: #681916;
   --due-today: var(--tint);
-  --now: color-mix(in srgb, var(--tint) 9%, var(--background)); /* today's Season, today */
+  --now: color-mix(in srgb, var(--tint) 9%, var(--background));
   --pill-tint: color-mix(in srgb, var(--tint) 14%, transparent);
   --pill-caution: color-mix(in srgb, var(--caution) 10%, transparent);
   /* A pill's words, deep enough to read 4.5:1 on its tint, on the fill beneath it too. */
   --pill-tint-ink: color-mix(in srgb, var(--tint) 70%, var(--label));
   --pill-caution-ink: var(--caution);
-  --water: #4f7090; /* the care hues, muted as theme.ts's */
+  --water: #4f7090;
   --fertilize: #8f8338;
   --repot: #8a4a3e;
-  --note: #8e8e93; /* systemGray */
-  --sun: #d1bd1a; /* Olive Ocher, as theme.ts's sun */
-  /* theme.ts's three radii: a surface on the ground, a photo or a control, a pill. */
+  --note: #8e8e93;
+  --sun: #d1bd1a;
   --radius-surface: 24px;
   --radius-inner: 12px;
   --radius-pill: 999px;
@@ -43,13 +35,13 @@
     --background: #1a1713;
     --surface: #221e19;
     --raised: #2b2620;
-    --label: #efe9dc; /* cream, not system white */
+    --label: #efe9dc;
     --secondary-label: rgb(239 233 220 / 0.64);
     --separator: rgb(255 240 210 / 0.1);
     --fill: rgb(255 240 210 / 0.07);
     --outline: rgb(255 240 210 / 0.14);
     --hero-outline: rgb(255 240 210 / 0.22);
-    --hero-shadow: none; /* the lighter surface does the lifting */
+    --hero-shadow: none;
     --now: color-mix(in srgb, var(--tint) 13%, var(--background));
     --pill-tint: color-mix(in srgb, var(--tint) 20%, transparent);
     --pill-caution: color-mix(in srgb, var(--caution) 18%, transparent);
@@ -66,29 +58,10 @@
 
 @media (prefers-color-scheme: dark) and (prefers-contrast: more) {
   :root {
-    --caution: #e07d70; /* caution's highContrastDark */
+    --caution: #e07d70;
   }
 }
 
-/*
- * The type: Nunito Sans with Young Serif titles (both bundled, main.tsx), a step up from the
- * phone's scale for a desk's reading distance (spec #72; weights from spec #57, ticket #54 set B).
- * Young Serif has one weight, 400, which reads as heavy as a Bold title; Nunito's round letters
- * look lighter than their number, so 600 is as heavy as the rest needs. Secondary lines are quiet
- * rather than small; running text stops at 65ch.
- *
- *   step        size        px  face          weight  use
- *   title       --text-xl   36  Young Serif   400     a screen's title
- *   section     --text-lg   24  Young Serif   400     a section's heading (spec #76), empty states
- *   title3      1.2rem      19  Young Serif   400     a cause's name
- *   date        --text-md   18  Nunito Sans   400     Today's date
- *   brand       --text-base 17  Young Serif   400     the name beside the mark
- *   headline    --text-base 17  Nunito Sans   600     plant names, a Care Guide card's subheading
- *   body        --text-base 17  Nunito Sans   400     everything else
- *   secondary   --text-sm   15  Nunito Sans   400     quiet lines
- *   label       --text-xs   14  Nunito Sans   600     counts, badges, a row's second line, days
- *   emphasis    inherit         Nunito Sans   600     Overdue and Due today, links, the chosen tab
- */
 :root {
   --text-xs: 0.875rem;
   --text-sm: 0.9375rem;
@@ -114,7 +87,6 @@ main {
   min-width: 0;
 }
 
-/* One page beside the sidebar (spec #72), the container its layouts measure. */
 main.page {
   max-width: calc(80rem + 6rem);
   container-type: inline-size;
@@ -167,12 +139,10 @@ a {
   outline-offset: 2px;
 }
 
-/* A section: its heading with a quiet note beside it, on space rather than a rule (spec #76). */
 .section {
   margin-top: 3.25rem;
 }
 
-/* Where `/guide` lands, with room above its heading. */
 #care-guide {
   scroll-margin-top: 1.5rem;
 }
@@ -189,7 +159,6 @@ a {
   margin-bottom: 0.875rem;
 }
 
-/* A plant's pages start with where they sit: Garden / Monsti / Care Guide. */
 .crumbs {
   display: block;
   margin: 0 0 1rem;
@@ -206,7 +175,6 @@ a {
   text-decoration: underline;
 }
 
-/* Two or three choices: an outlined toggle, the chosen one on the fill. */
 .toggle {
   display: inline-flex;
   flex: none;
@@ -259,10 +227,6 @@ a {
   font-weight: 600;
 }
 
-/*
- * The shell: a sidebar with the mark and name, the tabs with their counts and Synced at its foot;
- * below 60rem, a top bar with the mark and the tabs, Synced under it.
- */
 .shell {
   display: grid;
   grid-template-columns: 15rem minmax(0, 1fr);
@@ -311,20 +275,18 @@ a {
   background: var(--fill);
 }
 
-/* Chosen, so on the fill, in ink: the tint reads only 4:1 on the fill. */
+/* Ink, not the tint: the tint reads only 4:1 on the fill. */
 .sidebar nav a[aria-current] {
   background: var(--fill);
   font-weight: 600;
 }
 
-/* Today's count of plants that Need Attention, a pill in the tint; the Garden's plants, quiet. */
 .count {
   min-width: 1.25rem;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
-/* One pill (spec #76): the count, the pet badge and Now, each on a soft tint of its colour. */
 .count,
 .badge,
 .now-pill {
@@ -354,7 +316,6 @@ a {
   font-weight: 600;
 }
 
-/* Green Friends is an iPhone app: the link shows only where the pointer can't hover. */
 @media (hover: hover) {
   .open-app {
     display: none;
@@ -421,7 +382,6 @@ a {
   }
 }
 
-/* The care icons in their hues, the initial on Ecru for a plant without a photo, and the mark. */
 .care-icon {
   flex: none;
   color: var(--hue);
@@ -443,7 +403,6 @@ a {
   --hue: var(--note);
 }
 
-/* A Soil check, half a drop, in the water hue. */
 .care-icon.soilCheck {
   --hue: var(--water);
 }
@@ -505,7 +464,6 @@ a {
   stroke-linecap: round;
 }
 
-/* The Garden (spec #72): the header's title and count beside its tools, then the grid. */
 .garden-head {
   display: flex;
   flex-wrap: wrap;
@@ -560,7 +518,6 @@ kbd {
   font: 600 0.75rem/1.5 inherit;
 }
 
-/* Square photos across the page at the chosen size, the name and what it waits for beneath. */
 .garden-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--cell), 1fr));
@@ -589,7 +546,6 @@ kbd {
   text-decoration: underline;
 }
 
-/* Up to two lines in a grid cell; the plant's page has the whole name. */
 .garden-grid .name {
   display: -webkit-box;
   overflow: hidden;
@@ -598,7 +554,6 @@ kbd {
   line-clamp: 2;
 }
 
-/* A phone's width: three, two or one abreast by the size, whatever a cell's width would give. */
 @container (max-width: 40rem) {
   .garden-grid {
     grid-template-columns: repeat(var(--abreast), minmax(0, 1fr));
@@ -628,7 +583,6 @@ kbd {
   }
 }
 
-/* A grid cell's photo, square at the phone's grid radius. */
 .thumb.cell {
   width: 100%;
   height: auto;
@@ -658,7 +612,6 @@ kbd {
   font-size: var(--text-xs);
 }
 
-/* A plant that Needs Attention: a dot beside the words, caution for Overdue, the tint for Due today. */
 .dot {
   flex: none;
   width: 8px;
@@ -674,7 +627,6 @@ kbd {
   background: var(--due-today);
 }
 
-/* Today's cards in a grid, each a plant that Needs Attention with a line per care Due. */
 .cards,
 .due,
 .links,
@@ -711,7 +663,6 @@ kbd {
   min-width: 0;
 }
 
-/* A care Due on two lines, always: the care type, then its status beneath. */
 .due li {
   display: flex;
   align-items: flex-start;
@@ -730,7 +681,6 @@ kbd {
   line-height: 1.35;
 }
 
-/* Today's date, alone under the title, a size up and in ink. */
 .date {
   font-size: var(--text-md);
 }
@@ -755,7 +705,6 @@ kbd {
   color: var(--pill-caution-ink);
 }
 
-/* A page's one hero: raised on a firmer outline with a barely-there shadow (spec #76). */
 .card,
 .care-card,
 .search {
@@ -764,8 +713,6 @@ kbd {
   box-shadow: var(--hero-shadow);
 }
 
-/* Today's day on the calendar, raised off its surface as on the phone; in dark mode the lighter
-   surface does the lifting. */
 .calendar td.today {
   box-shadow:
     0 1px 2px rgb(70 56 24 / 0.08),
@@ -778,11 +725,6 @@ kbd {
   }
 }
 
-/*
- * A plant's page (spec #76): its name on a line of its own, then its status first. From 56rem the
- * Care card, the Care Guide and the Care Log in the main column, the photo in a sticky rail beside
- * them; below, one column with the photo as a band after the Care card.
- */
 .plant-head {
   display: flex;
   flex-wrap: wrap;
@@ -814,7 +756,6 @@ kbd {
   object-position: var(--frame-band);
 }
 
-/* A plant without a photo: its initial centred in the photo's place. */
 .plant-photo.initial {
   display: grid;
   aspect-ratio: 3 / 1;
@@ -845,7 +786,6 @@ kbd {
   }
 }
 
-/* The Care card, the page's hero: a row per care type, three abreast where the card is 40rem. */
 .care-card {
   container-type: inline-size;
   padding: 1.25rem 1.5rem 1rem;
@@ -921,7 +861,6 @@ kbd {
   }
 }
 
-/* Schedule and Pot under a hairline, then Something wrong?. */
 .facts {
   margin: 1rem 0 0.5rem;
   padding-top: 0.75rem;
@@ -966,7 +905,6 @@ kbd {
   background: var(--fill);
 }
 
-/* The Care Guide (spec #48, #76): its icons' hues, then the Season table and the sheet. */
 .guide-light {
   --hue: var(--sun);
 }
@@ -992,11 +930,6 @@ th {
   text-align: left;
 }
 
-/*
- * The sheet: the Season table and the rows under it, each outlined, on one label column
- * (13.75rem), so every text starts on one edge. Today's Season sits on the now tint under its
- * pill; the other Season is quiet.
- */
 .seasons,
 .guide-grid {
   --label-column: 13.75rem;
@@ -1150,7 +1083,6 @@ th {
   background: var(--sun);
 }
 
-/* The Care Log: outlined, a Care Event a row: its day, what was done, its details, how long ago. */
 .log {
   border: 1px solid var(--outline);
   border-collapse: separate;
@@ -1197,7 +1129,6 @@ th {
   white-space: nowrap;
 }
 
-/* The Symptoms, leaves and stems beside pests; a Symptom's causes as Cause | How to tell | What to do. */
 .symptom-groups {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1209,7 +1140,6 @@ th {
   margin-top: 0;
 }
 
-/* A list of links on space, its chevron only where the pointer is. */
 .links a .guide-next {
   opacity: 0;
 }
@@ -1307,10 +1237,6 @@ th {
   text-decoration: underline;
 }
 
-/*
- * Coming up: two weeks from Monday on the surface, past days on the ground, today raised with its
- * number in a tint circle; below 40rem, the days that hold something as a list.
- */
 .calendar {
   table-layout: fixed;
   border-collapse: separate;
@@ -1416,7 +1342,6 @@ th {
   color: var(--tint);
 }
 
-/* A narrow calendar: each name over two lines rather than cut, without the photos. */
 @container (max-width: 64rem) {
   .calendar .thumb {
     display: none;

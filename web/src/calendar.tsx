@@ -6,12 +6,6 @@ import { CareIcon, Thumb } from './icons';
 import type { PlanDay, PlanItem } from './plan';
 import type { PhotoUrl } from './screens';
 
-/**
- * Coming up's calendar (spec #72): two weeks of seven days as a table, past days with what was
- * done, today raised with what's Due or Overdue, later days with what comes Due; below 40rem, a
- * list of the days that hold something instead (app.css shows one or the other), leaving out
- * today, whose cards sit just above.
- */
 export function Calendar({
   plan,
   today,
@@ -59,6 +53,7 @@ export function Calendar({
           ))}
         </tbody>
       </table>
+      {/* app.css shows the table or this list, by the page's width. */}
       <ol className="calendar-list">
         {plan
           .filter(({ day, items }) => items.length > 0 && day !== today)
@@ -84,7 +79,6 @@ export function Calendar({
   );
 }
 
-/** A day's care, each a link to its plant that says its full words. */
 function Items({ items, photoUrl }: { items: PlanItem[]; photoUrl: PhotoUrl }) {
   if (items.length === 0) return null;
   return (

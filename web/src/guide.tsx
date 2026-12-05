@@ -27,19 +27,11 @@ import type { Garden } from './garden';
 import { Breadcrumbs, Section } from './frame';
 import { CareIcon, GuideIcon } from './icons';
 
-/**
- * The Care Guide in the Web view (spec #48, #72), read-only: its section on the plant's page, the
- * Symptoms and one Symptom, each at the plant's address plus `/symptoms` or `/symptom/<id>`. The
- * text is the bundled `assets/care-guides.json`.
- */
-
-/** What a plant's page shows: the plant (`guide` scrolled to its Care Guide), or its Symptoms. */
 export type PlantView =
   { page: 'plant' | 'guide' | 'symptoms' } | { page: 'symptom'; symptomId: string };
 
 type Season = SeasonOn['season'];
 
-/** The months each Season runs in a garden, "Mar – Oct" / "Nov – Feb"; null when it grows all year. */
 export function seasonMonths(
   settings: Pick<Settings, 'growingStartMonth' | 'growingEndMonth'>,
   restsInSummer: boolean,
@@ -66,11 +58,6 @@ const SEASONS = [
   ['dormant', 'Dormant'],
 ] as const;
 
-/**
- * The plant's Care Guide as a sheet (spec #76): watering and fertilizing advice by Season, today's
- * marked Now (a garden Growing all year has no Dormant column), then the rest on the same label
- * column. The intervals are the Care card's. Without a profile, the nudge.
- */
 export function GuideSection({
   guide,
   months,
@@ -90,7 +77,6 @@ export function GuideSection({
   }
   const { profile } = guide;
   const seasons = months ? SEASONS : SEASONS.slice(0, 1);
-  // Now marks one Season of two; a garden Growing all year has only the one.
   const now = months ? guide.season.season : null;
   const npk = npkNote(profile.fertilizer.type);
   const rows = [
@@ -186,7 +172,6 @@ export function GuideSection({
   );
 }
 
-/** The shared light scale with this profile's step filled in, and its step and direct sun in words. */
 function LightScale({ light }: { light: CareProfile['light'] }) {
   return (
     <span className="scale" role="img" aria-label={lightLabel(light)}>
@@ -202,7 +187,6 @@ function LightScale({ light }: { light: CareProfile['light'] }) {
   );
 }
 
-/** What can be seen going wrong: leaves and stems beside pests. */
 export function SymptomsView({ id, name }: { id: string; name: string }) {
   return (
     <>
@@ -233,10 +217,6 @@ export function SymptomsView({ id, name }: { id: string; name: string }) {
   );
 }
 
-/**
- * One Symptom: its causes, the profile's typical ones first, each a row of what it is (with what
- * the Care Log says), how to tell and what to do. Read-only, so nothing to log.
- */
 export function SymptomView({
   garden,
   id,

@@ -11,12 +11,10 @@ import { gardenOver, newGardenDatabase, photoFilesIn, type Garden } from './gard
 type SamplePlant = {
   speciesId: string;
   nickname?: string;
-  /** When watering comes Due, in days from today: negative is Overdue. */
-  waterDueIn: number;
+  waterDueInDays: number;
   fedDaysAgo?: number;
   repot?: { daysAgo: number; potSizeCm: number; soil: string };
   note?: { daysAgo: number; text: string };
-  /** A file in sample-photos/, cropped from the App Store screenshots. */
   photo?: string;
 };
 
@@ -24,31 +22,37 @@ const PLANTS: SamplePlant[] = [
   {
     speciesId: 'Q161077',
     nickname: 'Monty',
-    waterDueIn: -1,
+    waterDueInDays: -1,
     fedDaysAgo: 1,
     repot: { daysAgo: 150, potSizeCm: 24, soil: 'Aroid mix' },
     photo: 'monty.jpg',
   },
   {
     speciesId: 'Q6754829',
-    waterDueIn: -2,
+    waterDueInDays: -2,
     note: { daysAgo: 6, text: 'Leaves curling at the edges.' },
     photo: 'prayer-plant.jpg',
   },
-  { speciesId: 'Q275160', nickname: 'Benji', waterDueIn: 0, fedDaysAgo: 25, photo: 'benji.jpg' },
-  { speciesId: 'Q761494', nickname: 'Lily', waterDueIn: 0, photo: 'lily.jpg' },
-  { speciesId: 'Q136883', waterDueIn: 1 },
-  { speciesId: 'Q161809', nickname: 'Trailing Tom', waterDueIn: 2, fedDaysAgo: 3 },
-  { speciesId: 'Q1498748', nickname: 'Figgy', waterDueIn: 3 },
-  { speciesId: 'Q1164349', waterDueIn: 4 },
-  { speciesId: 'Q157299', waterDueIn: 6, photo: 'jade-plant.jpg' },
-  { speciesId: 'Q80079', waterDueIn: 9, photo: 'aloe-vera.jpg' },
+  {
+    speciesId: 'Q275160',
+    nickname: 'Benji',
+    waterDueInDays: 0,
+    fedDaysAgo: 25,
+    photo: 'benji.jpg',
+  },
+  { speciesId: 'Q761494', nickname: 'Lily', waterDueInDays: 0, photo: 'lily.jpg' },
+  { speciesId: 'Q136883', waterDueInDays: 1 },
+  { speciesId: 'Q161809', nickname: 'Trailing Tom', waterDueInDays: 2, fedDaysAgo: 3 },
+  { speciesId: 'Q1498748', nickname: 'Figgy', waterDueInDays: 3 },
+  { speciesId: 'Q1164349', waterDueInDays: 4 },
+  { speciesId: 'Q157299', waterDueInDays: 6, photo: 'jade-plant.jpg' },
+  { speciesId: 'Q80079', waterDueInDays: 9, photo: 'aloe-vera.jpg' },
   {
     speciesId: 'Q65936984',
-    waterDueIn: 11,
+    waterDueInDays: 11,
     note: { daysAgo: 20, text: 'New pup at the base.' },
   },
-  { speciesId: 'Q15312475', nickname: 'Zed', waterDueIn: 14 },
+  { speciesId: 'Q15312475', nickname: 'Zed', waterDueInDays: 14 },
 ];
 
 const WATERINGS_LOGGED = 4;
@@ -59,7 +63,6 @@ const PHOTO_URLS = import.meta.glob<string>('./sample-photos/*.jpg', {
   eager: true,
 });
 
-/** The sample's photos from the dev server, by file name. */
 export async function loadSamplePhotos(): Promise<Map<string, Uint8Array>> {
   const entries = await Promise.all(
     Object.entries(PHOTO_URLS).map(async ([path, url]) => {
@@ -72,12 +75,6 @@ export async function loadSamplePhotos(): Promise<Map<string, Uint8Array>> {
   return new Map(entries);
 }
 
-/**
- * A made-up Garden for designing the Web view without a Snapshot (`/app/?sample`, dev only): the
- * catalog's plants with Care Logs laid out from today, so the mix of Overdue, Due and coming up
- * holds on any day. Plants with a file in `photos` (loadSamplePhotos) show it; the rest their
- * initial.
- */
 export function openSampleGarden(
   SQL: SqlJsStatic,
   photos: ReadonlyMap<string, Uint8Array> = new Map(),
@@ -110,7 +107,7 @@ export function openSampleGarden(
         { plantId: plant.id, type, occurredOn: shiftDays(today, -daysAgo), ...extra },
         now,
       );
-    const lastWateredDaysAgo = interval - sample.waterDueIn;
+    const lastWateredDaysAgo = interval - sample.waterDueInDays;
     for (let index = 0; index < WATERINGS_LOGGED; index++) {
       log('water', lastWateredDaysAgo + index * interval);
     }
