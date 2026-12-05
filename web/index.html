@@ -3,13 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <!-- Pairing links and Web view routes made before /app/ point at this page. -->
-    <script>
-      function openOldLinkInWebView() {
-        if (/^#(k=|\/)/.test(location.hash)) location.replace('/app/' + location.hash);
-      }
-      openOldLinkInWebView();
-      addEventListener('hashchange', openOldLinkInWebView);
-    </script>
+    <script src="/old-links.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <meta name="referrer" content="no-referrer" />
