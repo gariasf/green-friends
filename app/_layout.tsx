@@ -1,5 +1,11 @@
 import { uuid } from 'expo-modules-core';
-import { router, Stack, ThemeProvider, type NativeStackNavigationOptions } from 'expo-router';
+import {
+  router,
+  Stack,
+  ThemeProvider,
+  type ErrorBoundaryProps,
+  type NativeStackNavigationOptions,
+} from 'expo-router';
 import { getFocusedRouteNameFromRoute } from 'expo-router/react-navigation';
 import { useState } from 'react';
 import { StyleSheet, useColorScheme, useWindowDimensions, View } from 'react-native';
@@ -57,15 +63,18 @@ const TAB_TITLES: Record<string, string> = {
   settings: 'Settings',
 };
 
+export function ErrorBoundary(failure: ErrorBoundaryProps) {
+  return (
+    <View style={styles.launchFailure}>
+      <ScreenFailure {...failure} />
+      <Sharing />
+    </View>
+  );
+}
+
 export default function RootLayout() {
   const [failure, setFailure] = useState(failureAtLaunch);
-  if (failure) {
-    return (
-      <View style={styles.launchFailure}>
-        <ScreenFailure error={failure} retry={async () => setFailure(boot())} />
-      </View>
-    );
-  }
+  if (failure) return <ErrorBoundary error={failure} retry={async () => setFailure(boot())} />;
   return <Screens />;
 }
 

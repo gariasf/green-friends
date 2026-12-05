@@ -1,4 +1,11 @@
-import { BATCH_MAX_BYTES, ERROR_ALERTS, batchProblem, type Envelope } from './allowlist';
+import {
+  BATCH_MAX_BYTES,
+  CRASH_KINDS,
+  ERROR_ALERTS,
+  batchProblem,
+  type Envelope,
+  type SharedEvent,
+} from './allowlist';
 import {
   CONSENT_VERSION,
   SHARING_OFF,
@@ -48,6 +55,9 @@ function sharing(state: Partial<SharingState> = {}) {
   const sent = (): Envelope[] => bodies.map((body) => JSON.parse(body));
   return { sharer, collector, bodies, signals, sent, states };
 }
+
+const alerts = (events: SharedEvent[]) =>
+  events.flatMap((event) => (event.name === 'error' ? [event.fields.alert] : []));
 
 describe('Sharing', () => {
   test('records nothing and sends nothing while crash reports are not shared', async () => {
@@ -160,10 +170,10 @@ describe('Sharing', () => {
     };
     await sharer.flush();
     expect(sent()).toHaveLength(1);
-    expect(sharer.state().queue.map((event) => event.fields.alert)).toEqual(['Could not export']);
+    expect(alerts(sharer.state().queue)).toEqual(['Could not export']);
 
     await sharer.flush();
-    expect(sent()[1].events.map((event) => event.fields.alert)).toEqual(['Could not export']);
+    expect(alerts(sent()[1].events)).toEqual(['Could not export']);
   });
 
   test('turned on, keeps the consent version; turned off, deletes what waits', async () => {
@@ -219,10 +229,7 @@ describe('Sharing', () => {
     collector.answer = 204;
     await sharer.flush();
     expect(sent()[1].batchId).toBe(first.batchId);
-    expect(sent()[1].events.map((event) => event.fields.alert)).toEqual([
-      'Could not import',
-      'Could not export',
-    ]);
+    expect(alerts(sent()[1].events)).toEqual(['Could not import', 'Could not export']);
     expect(states.at(-1)?.batchId).toBeNull();
 
     sharer.recordError('Could not export', new Error('No space left'), '/(tabs)/settings');
@@ -371,6 +378,80 @@ describe('An error, scrubbed', () => {
   });
 });
 
+describe('A crash', () => {
+  test('is recorded with its kind and the error, scrubbed as an alert’s is', async () => {
+    const { sharer, sent } = sharing(SHARED);
+    const error = new TypeError('Cannot read property "nickname" of undefined');
+    error.stack = [
+      `TypeError: ${error.message}`,
+      '    at PlantScreen (address at /private/var/containers/Bundle/Application/3F2B8C1E/GreenFriends.app/main.jsbundle:1:234567)',
+    ].join('\n');
+
+    sharer.recordCrash('render', error, '/plants/[id]');
+    await sharer.flush();
+
+    expect(sent()[0].events).toEqual([
+      {
+        name: 'crash',
+        day: '2026-12-05',
+        fields: {
+          kind: 'render',
+          name: 'TypeError',
+          message: 'Cannot read property <quoted> of undefined',
+          frames: ['PlantScreen@1:234567'],
+          screen: '/plants/[id]',
+          lastEventNames: [],
+        },
+      },
+    ]);
+  });
+
+  test('carries the names of the 10 events before it, the oldest first', () => {
+    const { sharer } = sharing(SHARED);
+    const crashes = () =>
+      sharer.state().queue.flatMap((event) => (event.name === 'crash' ? [event.fields] : []));
+
+    sharer.recordError('Could not import', new Error('damaged'), '/(tabs)/settings');
+    sharer.recordCrash('rejection', new Error('offline'), '/(tabs)/settings');
+    for (let count = 0; count < 9; count += 1) sharer.recordError('Could not pair', '', '');
+    sharer.recordCrash('fatal', new Error('gone'), '/(tabs)/(today)');
+    sharer.recordCrash('fatal', new Error('gone again'), '/(tabs)/(today)');
+
+    expect(crashes().map((crash) => crash.lastEventNames)).toEqual([
+      ['error'],
+      ['crash', ...Array(9).fill('error')],
+      [...Array(9).fill('error'), 'crash'],
+    ]);
+  });
+
+  test('is not recorded while crash reports are not shared', async () => {
+    const { sharer, bodies, states } = sharing();
+
+    sharer.recordCrash('fatal', new Error('gone'), '/(tabs)/(today)');
+    await sharer.flush();
+
+    expect(sharer.state().queue).toEqual([]);
+    expect(states).toEqual([]);
+    expect(bodies).toEqual([]);
+  });
+
+  test('carries no name from before the switch went off, or from an earlier launch', () => {
+    const { sharer } = sharing(SHARED);
+    sharer.recordError('Could not import', new Error('damaged'), '/(tabs)/settings');
+
+    const relaunched = sharing(sharer.state()).sharer;
+    relaunched.recordCrash('fatal', new Error('gone'), '/(tabs)/(today)');
+    expect(relaunched.state().queue.at(-1)?.fields).toMatchObject({ lastEventNames: [] });
+
+    sharer.shareCrashReports(false);
+    sharer.recordError('Could not import', new Error('damaged'), '/(tabs)/settings');
+    sharer.shareCrashReports(true);
+    sharer.recordCrash('fatal', new Error('gone'), '/(tabs)/(today)');
+    expect(sharer.state().queue).toHaveLength(1);
+    expect(sharer.state().queue[0].fields).toMatchObject({ lastEventNames: [] });
+  });
+});
+
 describe('What waits to go', () => {
   test('is 500 events at most, the oldest dropped first', () => {
     const { sharer } = sharing(SHARED);
@@ -421,26 +502,26 @@ describe('What waits to go', () => {
 });
 
 describe('The allowlist contract', () => {
-  test('passes every error the app can record', async () => {
-    const strange = new Error(`Tomàquet "Monty" 🌱 ${'https://example.com/a '.repeat(40)}`);
-    strange.name = 'x'.repeat(200);
-    strange.stack = Array.from(
-      { length: 60 },
-      (_, depth) =>
-        `    at ${'get [Symbol.iterator] 🌱'.repeat(depth)} (/a/b c/main.jsbundle:${depth}:7)`,
-    ).join('\n');
-    const thrown = [
-      strange,
-      new Error(''),
-      new TypeError('ñ'.repeat(500)),
-      Object.assign(new Error('unnamed'), { name: undefined }),
-      Object.assign(new Error('misnamed'), { name: 42, message: 42, stack: 42 }),
-      null,
-      undefined,
-      42,
-      {},
-    ];
+  const strange = new Error(`Tomàquet "Monty" 🌱 ${'https://example.com/a '.repeat(40)}`);
+  strange.name = 'x'.repeat(200);
+  strange.stack = Array.from(
+    { length: 60 },
+    (_, depth) =>
+      `    at ${'get [Symbol.iterator] 🌱'.repeat(depth)} (/a/b c/main.jsbundle:${depth}:7)`,
+  ).join('\n');
+  const thrown = [
+    strange,
+    new Error(''),
+    new TypeError('ñ'.repeat(500)),
+    Object.assign(new Error('unnamed'), { name: undefined }),
+    Object.assign(new Error('misnamed'), { name: 42, message: 42, stack: 42 }),
+    null,
+    undefined,
+    42,
+    {},
+  ];
 
+  test('passes every error the app can record', async () => {
     const { sharer, sent } = sharing(SHARED);
     for (const alert of ERROR_ALERTS) {
       for (const error of thrown) sharer.recordError(alert, error, `/${'[id]/'.repeat(40)} ?q=1`);
@@ -463,6 +544,42 @@ describe('The allowlist contract', () => {
       batchProblem({ ...envelope, events: [{ ...envelope.events[0], name: 'crashed' }] }),
     ).toBe('events[0].name');
     expect(batchProblem({ ...envelope, phone: 'Monty’s iPhone' })).toBe('phone');
+  });
+
+  test('passes every crash the app can record', async () => {
+    const { sharer, sent } = sharing(SHARED);
+    for (const kind of CRASH_KINDS) {
+      for (const error of thrown) sharer.recordCrash(kind, error, `/${'[id]/'.repeat(40)} ?q=1`);
+      await sharer.flush();
+    }
+
+    expect(sent().map((envelope) => envelope.events.length)).toEqual(
+      CRASH_KINDS.map(() => thrown.length),
+    );
+    expect(sent().at(-1)?.events.at(-1)?.fields).toMatchObject({
+      lastEventNames: Array(10).fill('crash'),
+    });
+    expect(sent().map(batchProblem)).toEqual(CRASH_KINDS.map(() => null));
+  });
+
+  test('refuses a crash changed on its way', async () => {
+    const { sharer, sent } = sharing(SHARED);
+    sharer.recordError('Could not import', new Error('damaged'), '/(tabs)/settings');
+    sharer.recordCrash('fatal', new Error('gone'), '/(tabs)/(today)');
+    await sharer.flush();
+    const [envelope] = sent();
+    const [, crash] = envelope.events;
+    const changed = (fields: object) =>
+      batchProblem({ ...envelope, events: [{ ...crash, fields: { ...crash.fields, ...fields } }] });
+
+    expect(changed({})).toBeNull();
+    expect(changed({ kind: 'Monty' })).toBe('events[0].fields.kind');
+    expect(changed({ alert: 'Could not import' })).toBe('events[0].fields.alert');
+    expect(changed({ lastEventNames: ['watered Monty'] })).toBe('events[0].fields.lastEventNames');
+    expect(changed({ lastEventNames: Array(11).fill('error') })).toBe(
+      'events[0].fields.lastEventNames',
+    );
+    expect(changed({ lastEventNames: undefined })).toBe('events[0].fields.lastEventNames');
   });
 });
 

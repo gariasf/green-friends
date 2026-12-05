@@ -1,14 +1,16 @@
 import {
   BATCH_MAX_BYTES,
   BATCH_MAX_EVENTS,
+  CRASH_MAX_LAST_EVENT_NAMES,
   ERROR_MAX_FRAMES,
   ERROR_NAME_MAX_CHARACTERS,
   MESSAGE_MAX_CHARACTERS,
   SCHEMA_VERSION,
   SCREEN_MAX_CHARACTERS,
+  type CrashKind,
   type Envelope,
   type ErrorAlert,
-  type ErrorEvent,
+  type ThrownFields,
   type SharedEvent,
 } from './allowlist';
 import { localDay } from './dates';
@@ -92,9 +94,10 @@ function scrubFrames(stack: string, message: string): string[] {
     .slice(0, ERROR_MAX_FRAMES);
 }
 
-function errorFields(error: unknown): Pick<ErrorEvent['fields'], 'name' | 'message' | 'frames'> {
+function thrownFields(error: unknown, screen: string): ThrownFields {
+  const plainScreen = screen.replace(/[^\w()[\]/+-]/g, '_').slice(0, SCREEN_MAX_CHARACTERS);
   if (!(error instanceof Error)) {
-    return { name: 'Error', message: scrubMessage(String(error)), frames: [] };
+    return { name: 'Error', message: scrubMessage(String(error)), frames: [], screen: plainScreen };
   }
   const name: unknown = error.name;
   const message = String(error.message);
@@ -106,6 +109,7 @@ function errorFields(error: unknown): Pick<ErrorEvent['fields'], 'name' | 'messa
     name: plainName ? name : 'Error',
     message: scrubMessage(message),
     frames: scrubFrames(String(error.stack ?? ''), message),
+    screen: plainScreen,
   };
 }
 
@@ -113,6 +117,7 @@ export type Sharing = {
   state(): SharingState;
   shareCrashReports(on: boolean): void;
   recordError(alert: ErrorAlert, error: unknown, screen: string): void;
+  recordCrash(kind: CrashKind, error: unknown, screen: string): void;
   flush(): Promise<void>;
 };
 
@@ -132,6 +137,7 @@ export function createSharing({
   let state = initial;
   let sending: Promise<void> | null = null;
   let upload: AbortController | null = null;
+  let lastEventNames: SharedEvent['name'][] = [];
 
   const set = (patch: Partial<SharingState>) => {
     state = { ...state, ...patch };
@@ -164,30 +170,39 @@ export function createSharing({
     set({ queue: state.queue.filter((event) => !batch.includes(event)), batchId: null });
   };
 
+  const record = (event: SharedEvent) => {
+    const queue = [...state.queue, event].slice(-QUEUE_MAX_EVENTS);
+    while (new TextEncoder().encode(envelope(queue, UNSENT_BATCH_ID)).length > BATCH_MAX_BYTES) {
+      queue.shift();
+    }
+    // A batch id names each event by its place: once the oldest go, the places are new.
+    set({ queue, batchId: queue[0] === state.queue[0] ? state.batchId : null });
+    lastEventNames = [...lastEventNames, event.name].slice(-CRASH_MAX_LAST_EVENT_NAMES);
+  };
+
   return {
     state: () => state,
     shareCrashReports(on) {
       if (on) return set({ crashReportsShared: true, consentVersion: CONSENT_VERSION });
       upload?.abort();
+      lastEventNames = [];
       set({ crashReportsShared: false, queue: [], batchId: null });
     },
     recordError(alert, error, screen) {
       if (!state.crashReportsShared) return;
-      const event: SharedEvent = {
+      record({
         name: 'error',
         day: localDay(now()),
-        fields: {
-          alert,
-          ...errorFields(error),
-          screen: screen.replace(/[^\w()[\]/+-]/g, '_').slice(0, SCREEN_MAX_CHARACTERS),
-        },
-      };
-      const queue = [...state.queue, event].slice(-QUEUE_MAX_EVENTS);
-      while (new TextEncoder().encode(envelope(queue, UNSENT_BATCH_ID)).length > BATCH_MAX_BYTES) {
-        queue.shift();
-      }
-      // A batch id names each event by its place: once the oldest go, the places are new.
-      set({ queue, batchId: queue[0] === state.queue[0] ? state.batchId : null });
+        fields: { alert, ...thrownFields(error, screen) },
+      });
+    },
+    recordCrash(kind, error, screen) {
+      if (!state.crashReportsShared) return;
+      record({
+        name: 'crash',
+        day: localDay(now()),
+        fields: { kind, ...thrownFields(error, screen), lastEventNames },
+      });
     },
     flush() {
       return (sending ??= Promise.resolve()

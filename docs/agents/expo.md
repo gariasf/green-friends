@@ -98,9 +98,11 @@ A side effect outside the database goes through a small adapter the core functio
 - A screen that throws fails inside its own frame. The root Stack's `unstable_screenErrorBoundary` (expo-router, SDK 57) is `ScreenFailure` (`src/ui/EmptyState.tsx`), and every route under it takes it, a tab's screens and the sheets too: what went wrong and Try again, with the sheet's or the modal's own way out still working.
 - The root Stack's default `title` is `''`: a screen that fails before it sets its own title would show its route's name.
 - Boot (`migrate`, `seedSpecies`) runs at module scope in `app/_layout.tsx`, where no boundary reaches. `boot()` catches, and the layout shows `ScreenFailure` with a retry in place of the screens.
+- The root layout's own hooks and its Stack sit above every route's boundary, so `app/_layout.tsx` exports `ErrorBoundary`, which expo-router puts around the layout: the same view, in place of the whole app.
 - What fails away from any screen tells the owner in Settings, never the console: Sync through `SyncStatus`'s problem, the Daily Digests through `useDigestProblem` (`src/ui/useDigests.ts`), a `caution` line under the Digest time, with Open Settings when iOS has notifications off for the app.
 - A form a core mutation refuses says why in an alert (`alertError`, `src/ui/Form.tsx`).
 - `alertError` also records the error as a Crash report while the user shares them (`docs/agents/expo-online.md`, Sharing). Its title is one of `ERROR_ALERTS` (`src/core/allowlist.ts`), and a new one goes to the collector before the app (`docs/agents/collector.md`).
+- `ScreenFailure` records the error it shows the same way, as a `crash`, and so do a fatal error and a rejected promise nothing handles (`src/ui/useSharing.ts`).
 
 ## Tests
 

@@ -1,9 +1,11 @@
-import type { ErrorBoundaryProps } from 'expo-router';
+import { useSegments, type ErrorBoundaryProps } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { TextButton } from '@/src/ui/Form';
 import { Icon, type IconName } from '@/src/ui/Icon';
 import { colors, space, text, TITLE2_MAX_SCALE } from '@/src/ui/theme';
+import { recordCrash } from '@/src/ui/useSharing';
 
 export function EmptyState({
   symbol,
@@ -37,6 +39,9 @@ export function EmptyState({
 }
 
 export function ScreenFailure({ error, retry }: ErrorBoundaryProps) {
+  // As first rendered: a screen that fails as it opens is a navigation ahead of useSharing's route.
+  const [segments] = useState(useSegments());
+  useEffect(() => recordCrash('render', error, segments), [error, segments]);
   return (
     <View style={styles.failure}>
       <EmptyState

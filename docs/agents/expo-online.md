@@ -17,6 +17,11 @@ Nothing is recorded or sent until the user turns on Share crash reports, under H
 - `createSharing` (`src/core/sharing.ts`) owns the switch, the queue and its caps, the scrubbing and the envelope, over a `Collector` adapter. `src/ui/useSharing.ts` implements the adapter and keeps the state.
 - `src/core/allowlist.ts` is everything a batch may hold, shared with the collector, which refuses a batch with anything else. Changing what's sent starts there (`docs/agents/collector.md`).
 - `alertError` (`src/ui/Form.tsx`) records an `error` before it shows its alert: which alert, the error's name, its message, its frames and the screen. Its title is one of the allowlist's `ERROR_ALERTS`.
+- What fails without an alert is recorded as a `crash`, of one of three kinds (`CRASH_KINDS`), from `src/ui/useSharing.ts`:
+  - **`fatal`:** the JS global handler (`ErrorUtils`) records a fatal error, then hands it to React Native's own handler, which ends the app. The record is written before the hand-over, so it goes at the next launch. A non-fatal error is handed on unrecorded.
+  - **`rejection`:** a rejected promise nothing handles. React Native turns Hermes's rejection tracker on in development only, so `useSharing.ts` turns it on itself, in every build. In development it hands the rejection on, so LogBox still shows it.
+  - **`render`:** `ScreenFailure` (`src/ui/EmptyState.tsx`) records the error it shows: a screen that threw, the root layout that threw (its `ErrorBoundary` export) or a failed boot.
+- **A render error no boundary catches is never recorded:** React Native sends it straight to its native handler, past the global one. So every route and the root layout sit under a boundary.
 
 ### What a report holds
 
@@ -24,21 +29,28 @@ Nothing is recorded or sent until the user turns on Share crash reports, under H
 - **Its first line only,** and the lines Expo adds for a native failure's cause (`→ Caused by:`). drizzle's `Failed query` error lists the query's values, the user's words among them, on its second line; the phone's driver doesn't throw it today.
 - **The scrub can't see a value that isn't in quotes.** A new core message that names what the user typed, or a value read from a file, puts it in quotes.
 - **Frames** are a function's name and its position in the bundle (`importExport@1:234567`), 30 at most, read from after the message a stack opens with. Never the bundle's path, which holds the app container's UUID.
-- **The screen** is the route's pattern from `useSegments` (`/plants/[id]/log`), never a plant's id.
+- **The screen** is the route's pattern from `useSegments` (`/plants/[id]/log`), never a plant's id. `ScreenFailure` reads its own, since a screen that fails as it opens is one navigation ahead of the route `useSharing` keeps.
+- **A crash** holds its kind where an error holds its alert, and `lastEventNames`: the names of the 10 events recorded before it, oldest first. They're kept in memory only, never in `sharing.json` but inside a crash, and are gone when the switch goes off or the app ends.
 - **The envelope** carries the app's version and build, the channel, the iOS major version, the phone's first language and its region setting (`localeOf`), and a random id for the batch, kept only until the batch lands. No id for the phone, no time of day.
 
 ### When it sends
 
-- At launch and as the app leaves the foreground (`useSharing`, from the root layout), one batch of up to 200 events a time, through expo-file-system's `File.upload` with `sessionType: 'background'`, as Sync's upload goes.
+- At launch and as the app leaves the foreground (`useSharing`, from the root layout and from its failure view, so a boot that fails on every launch still reports), one batch of up to 200 events a time, through expo-file-system's `File.upload` with `sessionType: 'background'`, as Sync's upload goes.
 - A send that fails, or that the collector answers with 408, 429 or 5xx, keeps the queue for the next time. Any other answer drops the batch, a refusal (400) included.
 - A batch sent again goes under the id it first went with, so a copy the collector already wrote can be dropped by whoever reads the data. Dropping the queue's oldest events ends that id, since it names each event by its place.
 - The queue holds 500 events or one batch's 64 KB at most, the oldest dropped first.
 - A development build (`__DEV__`) sends to `http://localhost:8787` only, where `npm --prefix collector run dev` listens, never to `t.your-green-friends.com`.
 
+### Checking a crash in a development build
+
+- Through Metro's inspector, with the switch on: a `throw` inside a `setTimeout` is a fatal error (LogBox shows it and the app lives on), and `Promise.reject(new Error(…))` an unhandled rejection, which Hermes reports a moment later, so wait a few seconds.
+- A render error: replace a core function a screen calls as it renders with one that throws, open the screen, put the function back and press Try again.
+- `sharing.state().queue` (`src/ui/useSharing.ts`) and `Documents/sharing.json` show what was recorded. `simctl terminate` ends the app without the send that leaving the foreground starts, so the next launch's `POST /v1/batch 204` in `wrangler dev`'s log is that report.
+
 ### What the phone keeps
 
 - The switch, the consent version it was turned on under and the queue are `Documents/sharing.json`: never in an Export, and gone with the app, so a reinstall starts with sharing off.
-- Turning the switch off deletes the queue and cancels a batch on its way (the `AbortSignal` the adapter gets).
+- Turning the switch off deletes the queue and the event names in memory, and cancels a batch on its way (the `AbortSignal` the adapter gets).
 - A batch goes from a file in `Caches/sharing/`, which is emptied at launch. A background upload can outlive the app that started it, and this JS runtime can't cancel one an earlier run left waiting; taking its file away is the best it can do, untested against an upload that waits for a connection.
 
 ## Identify (ADR-0007, spec #44)

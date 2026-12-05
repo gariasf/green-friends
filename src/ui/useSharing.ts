@@ -4,7 +4,7 @@ import { useSegments } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 import { AppState, Platform, Settings } from 'react-native';
 
-import type { ErrorAlert } from '@/src/core/allowlist';
+import type { CrashKind, ErrorAlert } from '@/src/core/allowlist';
 import {
   COLLECTOR_URL,
   SHARING_OFF,
@@ -90,6 +90,8 @@ export function useSharesCrashReports(): boolean {
 
 let screen = '';
 
+const routeOf = (segments: string[]) => `/${segments.join('/')}`;
+
 export function recordError(alert: ErrorAlert, error: unknown): void {
   try {
     sharing.recordError(alert, error, screen);
@@ -98,10 +100,40 @@ export function recordError(alert: ErrorAlert, error: unknown): void {
   }
 }
 
+export function recordCrash(kind: CrashKind, error: unknown, segments?: string[]): void {
+  try {
+    sharing.recordCrash(kind, error, segments ? routeOf(segments) : screen);
+  } catch {
+    // A report that can't be kept must not stop the failure it came from.
+  }
+}
+
+const reactNativeHandler = ErrorUtils.getGlobalHandler();
+// Recorded before the hand-over: React Native's handler ends the app on a fatal error.
+ErrorUtils.setGlobalHandler((error, isFatal) => {
+  if (isFatal) recordCrash('fatal', error);
+  reactNativeHandler(error, isFatal);
+});
+
+type RejectionTracking = {
+  enablePromiseRejectionTracker?(options: {
+    allRejections: boolean;
+    onUnhandled(id: number, rejection: unknown): void;
+  }): void;
+};
+
+(HermesInternal as RejectionTracking | null)?.enablePromiseRejectionTracker?.({
+  allRejections: true,
+  onUnhandled(id, rejection) {
+    recordCrash('rejection', rejection);
+    if (__DEV__) reactNativeHandler(rejection, false);
+  },
+});
+
 export function useSharing(): void {
   const segments = useSegments();
   useEffect(() => {
-    screen = `/${segments.join('/')}`;
+    screen = routeOf(segments);
   }, [segments]);
   useEffect(() => {
     void sharing.flush();

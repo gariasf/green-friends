@@ -16,7 +16,7 @@ function damaged(): Error {
   return error;
 }
 
-async function appBatch(errors: number): Promise<Envelope> {
+async function appBatch(errorCount: number, crashCount = 0): Promise<Envelope> {
   let sent = '';
   const sharing = createSharing({
     collector: {
@@ -37,8 +37,11 @@ async function appBatch(errors: number): Promise<Envelope> {
     onState: () => {},
     now: () => new Date(2026, 11, 5, 8),
   });
-  for (let count = 0; count < errors; count += 1) {
+  for (let count = 0; count < errorCount; count += 1) {
     sharing.recordError('Could not import', damaged(), '/(tabs)/settings');
+  }
+  for (let count = 0; count < crashCount; count += 1) {
+    sharing.recordCrash('fatal', damaged(), '/(tabs)/(today)');
   }
   await sharing.flush();
   return JSON.parse(sent);
@@ -101,6 +104,38 @@ describe('the collector', () => {
     ]);
   });
 
+  it('writes a crash with its kind where an error has its alert, then the events before it', async () => {
+    const { points, post } = collector();
+    const batch = await appBatch(2, 1);
+
+    const response = await post(batch);
+
+    expect(response.status).toBe(204);
+    expect(points.map((point) => point.indexes)).toEqual([['error'], ['error'], ['crash']]);
+    expect(points[2]).toEqual({
+      indexes: ['crash'],
+      blobs: [
+        '1',
+        '1',
+        '1.1.0',
+        '4',
+        'owner',
+        '27',
+        'ca',
+        'ES',
+        batch.batchId,
+        '2026-12-05',
+        'fatal',
+        'Error',
+        'This export is damaged. No plants',
+        'importExport@1:234567\nanonymous@1:99',
+        '/(tabs)/(today)',
+        'error\nerror',
+      ],
+      doubles: [2],
+    });
+  });
+
   it('writes the same whatever order the batch’s keys came in', async () => {
     const { points, post } = collector();
     const { events, ...envelope } = await appBatch(1);
@@ -138,7 +173,7 @@ describe('the collector', () => {
   it('refuses a batch holding anything off the allowlist, whole', async () => {
     const { points, post } = collector();
     const changed = async (change: (batch: any) => void) => {
-      const batch = await appBatch(2);
+      const batch = await appBatch(2, 1);
       change(batch);
       return post(batch);
     };
@@ -155,6 +190,14 @@ describe('the collector', () => {
     expect(
       (await changed((batch) => (batch.events = Array(BATCH_MAX_EVENTS + 1).fill(batch.events[0]))))
         .status,
+    ).toBe(400);
+    expect((await changed((batch) => (batch.events[2].fields.kind = 'Monty'))).status).toBe(400);
+    expect(
+      (await changed((batch) => (batch.events[2].fields.lastEventNames = ['watered Monty'])))
+        .status,
+    ).toBe(400);
+    expect(
+      (await changed((batch) => (batch.events[2].fields.alert = 'Could not pair'))).status,
     ).toBe(400);
     expect((await post('not json')).status).toBe(400);
     expect((await post('null')).status).toBe(400);

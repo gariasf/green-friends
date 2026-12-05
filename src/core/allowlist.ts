@@ -5,6 +5,7 @@ export const MESSAGE_MAX_CHARACTERS = 160;
 export const ERROR_NAME_MAX_CHARACTERS = 40;
 export const ERROR_MAX_FRAMES = 30;
 export const SCREEN_MAX_CHARACTERS = 80;
+export const CRASH_MAX_LAST_EVENT_NAMES = 10;
 
 export const CHANNELS = ['store', 'owner'] as const;
 
@@ -25,13 +26,25 @@ export const ERROR_ALERTS = [
 
 export type ErrorAlert = (typeof ERROR_ALERTS)[number];
 
+export const CRASH_KINDS = ['fatal', 'rejection', 'render'] as const;
+
+export type CrashKind = (typeof CRASH_KINDS)[number];
+
+export type ThrownFields = { name: string; message: string; frames: string[]; screen: string };
+
 export type ErrorEvent = {
   name: 'error';
   day: string;
-  fields: { alert: ErrorAlert; name: string; message: string; frames: string[]; screen: string };
+  fields: { alert: ErrorAlert } & ThrownFields;
 };
 
-export type SharedEvent = ErrorEvent;
+export type CrashEvent = {
+  name: 'crash';
+  day: string;
+  fields: { kind: CrashKind } & ThrownFields & { lastEventNames: SharedEvent['name'][] };
+};
+
+export type SharedEvent = ErrorEvent | CrashEvent;
 
 export type Envelope = {
   schemaVersion: number;
@@ -85,18 +98,28 @@ export const ENVELOPE_FIELDS: Checks = {
   batchId: text(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, 36),
 };
 
+// Closed: crash's lastEventNames follows these, so a field added here would move its blob.
+const THROWN_FIELDS: Checks = {
+  name: text(/^[A-Za-z_$][\w$]*$/, ERROR_NAME_MAX_CHARACTERS),
+  message: text(/^.*$/, MESSAGE_MAX_CHARACTERS),
+  frames: list(text(/^[\w$.<>]+@\d+:\d+$/, 80), ERROR_MAX_FRAMES),
+  screen: text(/^[\w()[\]/+-]*$/, SCREEN_MAX_CHARACTERS),
+};
+
+const isEventName: Check = (value) =>
+  typeof value === 'string' && Object.hasOwn(EVENT_FIELDS, value);
+
 export const EVENT_FIELDS: Record<string, Checks> = {
-  error: {
-    alert: oneOf(ERROR_ALERTS),
-    name: text(/^[A-Za-z_$][\w$]*$/, ERROR_NAME_MAX_CHARACTERS),
-    message: text(/^.*$/, MESSAGE_MAX_CHARACTERS),
-    frames: list(text(/^[\w$.<>]+@\d+:\d+$/, 80), ERROR_MAX_FRAMES),
-    screen: text(/^[\w()[\]/+-]*$/, SCREEN_MAX_CHARACTERS),
+  error: { alert: oneOf(ERROR_ALERTS), ...THROWN_FIELDS },
+  crash: {
+    kind: oneOf(CRASH_KINDS),
+    ...THROWN_FIELDS,
+    lastEventNames: list(isEventName, CRASH_MAX_LAST_EVENT_NAMES),
   },
 };
 
 const EVENT_PARTS: Checks = {
-  name: (value) => typeof value === 'string' && Object.hasOwn(EVENT_FIELDS, value),
+  name: isEventName,
   day: text(/^\d{4}-\d{2}-\d{2}$/, 10),
   fields: isRecord,
 };
