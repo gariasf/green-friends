@@ -232,10 +232,12 @@ export function App() {
 function MessagePage({ message, onRetry }: { message: Message; onRetry: () => void }) {
   return (
     <div className="message-page">
-      <a className="message-brand" href="/">
-        <AppMark />
-        Green Friends
-      </a>
+      <header>
+        <a className="message-brand" href="/">
+          <AppMark />
+          Green Friends
+        </a>
+      </header>
       <main className="message">
         <h1>{message.title}</h1>
         <p>{message.line}</p>
@@ -317,16 +319,20 @@ function GardenView({
   }, [screen]);
 
   // Two copies, one shown: the sidebar's foot, or below 60rem the page's (app.css).
-  const synced = (place: 'in-sidebar' | 'at-foot') =>
-    takenAt && (
-      <p className={`synced ${place}`}>
-        Synced{' '}
-        <time dateTime={takenAt.toISOString()} title={SYNCED.format(takenAt)}>
-          {syncedAgo(takenAt, now)}
-        </time>
-        {failed && " · couldn't check for changes"}
-      </p>
+  const synced = (place: 'in-sidebar' | 'at-foot') => {
+    const Place = place === 'at-foot' ? 'footer' : 'p';
+    return (
+      takenAt && (
+        <Place className={`synced ${place}`}>
+          Synced{' '}
+          <time dateTime={takenAt.toISOString()} title={SYNCED.format(takenAt)}>
+            {syncedAgo(takenAt, now)}
+          </time>
+          {failed && " · couldn't check for changes"}
+        </Place>
+      )
     );
+  };
   return (
     <div className="shell">
       <header className="sidebar">
@@ -340,8 +346,7 @@ function GardenView({
             aria-current={screen.tab === 'today' ? 'page' : undefined}
             aria-label={needYou > 0 ? `Today, ${plantsNeedYou(needYou)}` : undefined}
           >
-            Today
-            {needYou > 0 && <span className="count">{needYou}</span>}
+            Today {needYou > 0 && <span className="count">{needYou}</span>}
           </a>
           <a
             href="#/garden"
@@ -350,8 +355,7 @@ function GardenView({
             }
             aria-label={`Garden, ${plural(plants, 'plant')}`}
           >
-            Garden
-            <span className="count quiet">{plants}</span>
+            Garden <span className="count quiet">{plants}</span>
           </a>
         </nav>
         <a className="open-app" href={`${APP_PAIRING_LINK}#k=${toBase64url(pairKey)}`}>

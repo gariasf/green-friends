@@ -45,7 +45,7 @@
     --now: color-mix(in srgb, var(--tint) 13%, var(--background));
     --pill-tint: color-mix(in srgb, var(--tint) 20%, transparent);
     --pill-caution: color-mix(in srgb, var(--caution) 18%, transparent);
-    --pill-tint-ink: var(--tint);
+    --pill-tint-ink: color-mix(in srgb, var(--tint) 80%, var(--label));
     --pill-caution-ink: color-mix(in srgb, var(--caution) 75%, var(--label));
     --tint: #7fb8b8;
     --tint-soft: #3a3526;
@@ -56,8 +56,16 @@
   }
 }
 
+@media (prefers-contrast: more) {
+  :root {
+    --label: #000000;
+  }
+}
+
 @media (prefers-color-scheme: dark) and (prefers-contrast: more) {
   :root {
+    --label: #ffffff;
+    --secondary-label: rgb(239 233 220 / 0.74);
     --caution: #e07d70;
   }
 }
@@ -1435,6 +1443,10 @@ th {
   box-sizing: border-box;
   min-height: 100vh;
   padding: 1.5rem 1.25rem 3rem;
+}
+
+.message-page > header {
+  display: flex;
 }
 
 .message-brand {
