@@ -8,7 +8,7 @@ The owner wants Green Friends on the App Store. The relay (ADR-0006) and Identif
 
 - **The App Store build is ADR-0001's local-only app.** It has plants, Care Logs, Due, the Daily Digest, Care Guides, Export and Import, and no network use at all.
 - **The token is the switch.**
-  - A build without `EXPO_PUBLIC_APP_TOKEN` (`HAS_APP_TOKEN`, `src/ui/useSync.ts`) shows no Sync in Settings.
+  - A build without `EXPO_PUBLIC_APP_TOKEN` (`HAS_APP_TOKEN`, `src/ui/appToken.ts`) shows no Sync in Settings.
   - It keeps Sync off whatever an old status file says.
   - It ignores Pairing links.
   - Identify stays hidden, and may only ever be shown where `HAS_APP_TOKEN` holds.

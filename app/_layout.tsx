@@ -12,6 +12,7 @@ import { ScreenFailure } from '@/src/ui/EmptyState';
 import { useFindMissingFocus } from '@/src/ui/Photo';
 import { colors, font, headerFonts, navigationTheme } from '@/src/ui/theme';
 import { useDigests } from '@/src/ui/useDigests';
+import { useSharing } from '@/src/ui/useSharing';
 import { useSync } from '@/src/ui/useSync';
 
 // ponytail: randomUUID only; add getRandomValues (expo-crypto) if a dependency needs WebCrypto.
@@ -72,6 +73,12 @@ const styles = StyleSheet.create({
   launchFailure: { flex: 1, backgroundColor: colors.background },
 });
 
+// Apart from Screens: its route hook renders it again on every navigation.
+function Sharing() {
+  useSharing();
+  return null;
+}
+
 function Screens() {
   useDigests();
   useSync();
@@ -80,6 +87,7 @@ function Screens() {
   const { fontScale } = useWindowDimensions();
   return (
     <ThemeProvider value={navigationTheme(useColorScheme())}>
+      <Sharing />
       <Stack
         key={fontScale}
         unstable_screenErrorBoundary={ScreenFailure}

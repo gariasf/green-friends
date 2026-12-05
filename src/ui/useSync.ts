@@ -32,6 +32,7 @@ import {
   type SyncStatus,
 } from '@/src/core/sync';
 import { db, withScratchDb } from '@/src/db/client';
+import { APP_TOKEN, HAS_APP_TOKEN } from '@/src/ui/appToken';
 import { alertError } from '@/src/ui/Form';
 import { photoFiles } from '@/src/ui/Photo';
 import { useAfterWrites } from '@/src/ui/useAfterWrites';
@@ -86,10 +87,6 @@ async function keys(): Promise<SyncKeys> {
     open: (snapshot) => aesDecryptAsync(AESSealedData.fromCombined(snapshot, SNAPSHOT_LAYOUT), aes),
   };
 }
-
-export const APP_TOKEN = process.env.EXPO_PUBLIC_APP_TOKEN ?? '';
-
-export const HAS_APP_TOKEN = APP_TOKEN !== '';
 
 const relay: SyncRelay = {
   // From a file through a background session: an upload started as the app leaves still lands.

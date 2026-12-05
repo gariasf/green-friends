@@ -1,12 +1,45 @@
 # Expo: what goes online
 
-The phone goes online for two things only, Sync and Identify, and only in a build that carries the app token. Read this before touching either, a Pairing link, or anything that would send data off the phone. The relay's side is `docs/agents/relay.md`, the Web view's `docs/agents/web.md`.
+The phone goes online for three things only. Sync and Identify need a build that carries the app token. Sharing, which sends Crash reports to the collector, needs the user's switch on, in any build. Read this before touching any of them, a Pairing link, or anything that would send data off the phone. The relay's side is `docs/agents/relay.md`, the Web view's `docs/agents/web.md`, the collector's `docs/agents/collector.md`.
 
-## The app token gates it all (ADR-0012)
+## The app token gates Sync and Identify (ADR-0012)
 
-- Only a build carrying the app token goes online at all: `HAS_APP_TOKEN` (`src/ui/useSync.ts`), from `EXPO_PUBLIC_APP_TOKEN` in the git-ignored `.env.local`, inlined at bundle time.
+- Only a build carrying the app token reaches the relay: `HAS_APP_TOKEN` (`src/ui/appToken.ts`), from `EXPO_PUBLIC_APP_TOKEN` in the git-ignored `.env.local`, inlined at bundle time.
 - The App Store build never carries it (`docs/agents/app-store.md`): Settings has no Sync section, Sync's stored status reads as off, and Pairing links are ignored.
 - Anything new that reaches the relay shows only where `HAS_APP_TOKEN` holds, never unconditionally.
+
+## Sharing (ADR-0013, spec #113)
+
+Nothing is recorded or sent until the user turns on Share crash reports, under Help improve Green Friends in Settings. The token plays no part, but for the envelope's `channel`: `owner` with it, `store` without.
+
+### Who does what
+
+- `createSharing` (`src/core/sharing.ts`) owns the switch, the queue and its caps, the scrubbing and the envelope, over a `Collector` adapter. `src/ui/useSharing.ts` implements the adapter and keeps the state.
+- `src/core/allowlist.ts` is everything a batch may hold, shared with the collector, which refuses a batch with anything else. Changing what's sent starts there (`docs/agents/collector.md`).
+- `alertError` (`src/ui/Form.tsx`) records an `error` before it shows its alert: which alert, the error's name, its message, its frames and the screen. Its title is one of the allowlist's `ERROR_ALERTS`.
+
+### What a report holds
+
+- **The message** is scrubbed (`scrubMessage`): without quoted text, URLs, emails, paths, UUIDs, times of day and numbers of 3 or more digits, cut to 160 characters.
+- **Its first line only,** and the lines Expo adds for a native failure's cause (`→ Caused by:`). drizzle's `Failed query` error lists the query's values, the user's words among them, on its second line; the phone's driver doesn't throw it today.
+- **The scrub can't see a value that isn't in quotes.** A new core message that names what the user typed, or a value read from a file, puts it in quotes.
+- **Frames** are a function's name and its position in the bundle (`importExport@1:234567`), 30 at most, read from after the message a stack opens with. Never the bundle's path, which holds the app container's UUID.
+- **The screen** is the route's pattern from `useSegments` (`/plants/[id]/log`), never a plant's id.
+- **The envelope** carries the app's version and build, the channel, the iOS major version, the phone's first language and its region setting (`localeOf`), and a random id for the batch, kept only until the batch lands. No id for the phone, no time of day.
+
+### When it sends
+
+- At launch and as the app leaves the foreground (`useSharing`, from the root layout), one batch of up to 200 events a time, through expo-file-system's `File.upload` with `sessionType: 'background'`, as Sync's upload goes.
+- A send that fails, or that the collector answers with 408, 429 or 5xx, keeps the queue for the next time. Any other answer drops the batch, a refusal (400) included.
+- A batch sent again goes under the id it first went with, so a copy the collector already wrote can be dropped by whoever reads the data. Dropping the queue's oldest events ends that id, since it names each event by its place.
+- The queue holds 500 events or one batch's 64 KB at most, the oldest dropped first.
+- A development build (`__DEV__`) sends to `http://localhost:8787` only, where `npm --prefix collector run dev` listens, never to `t.your-green-friends.com`.
+
+### What the phone keeps
+
+- The switch, the consent version it was turned on under and the queue are `Documents/sharing.json`: never in an Export, and gone with the app, so a reinstall starts with sharing off.
+- Turning the switch off deletes the queue and cancels a batch on its way (the `AbortSignal` the adapter gets).
+- A batch goes from a file in `Caches/sharing/`, which is emptied at launch. A background upload can outlive the app that started it, and this JS runtime can't cancel one an earlier run left waiting; taking its file away is the best it can do, untested against an upload that waits for a connection.
 
 ## Identify (ADR-0007, spec #44)
 

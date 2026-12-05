@@ -28,6 +28,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { ErrorAlert } from '@/src/core/allowlist';
 import { localDay, localNoon, shiftDays } from '@/src/core/dates';
 import { ChipGroup } from '@/src/ui/Chip';
 import { Icon } from '@/src/ui/Icon';
@@ -41,6 +42,7 @@ import {
   target,
   text,
 } from '@/src/ui/theme';
+import { recordError } from '@/src/ui/useSharing';
 
 const NUMBER_PADS: TextInputProps['keyboardType'][] = ['number-pad', 'decimal-pad', 'numeric'];
 
@@ -307,7 +309,8 @@ export function TextButton({
   );
 }
 
-export function alertError(title: string, error: unknown, then?: () => void): void {
+export function alertError(title: ErrorAlert, error: unknown, then?: () => void): void {
+  recordError(title, error);
   Alert.alert(title, error instanceof Error ? error.message : String(error), [
     { text: 'OK', onPress: then },
   ]);

@@ -11,6 +11,7 @@ module.exports = defineConfig([
     '.expo/*',
     'expo-env.d.ts',
     'relay/worker-configuration.d.ts',
+    'collector/worker-configuration.d.ts',
     'web/dist/*',
     '**/.wrangler/*',
   ]),

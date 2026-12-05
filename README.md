@@ -41,7 +41,7 @@
 
 ## Two builds
 
-The App Store build is local-only: it makes no network requests at all, and its App Privacy label is *Data Not Collected*.
+The App Store build is local-only: version 1.0 makes no network requests at all, and its App Privacy label is *Data Not Collected*. The next version adds Share crash reports to Settings, off until the user turns it on: Crash reports with no ID and nothing the user typed, sent to a small collector Worker ([ADR-0013](docs/adr/0013-usage-data-and-crash-reports-are-opt-in-anonymous-and-our-own.md)).
 
 The owner's own builds also carry an app token, which turns on three features that go off the phone ([ADR-0012](docs/adr/0012-the-app-store-build-has-no-sync-or-identify.md)):
 
@@ -61,6 +61,7 @@ The owner's own builds also carry an app token, which turns on three features th
 | `assets/` | The bundled species catalog and Care Guides, icons |
 | `scripts/species/` | Builds the catalog from `curated.json`, Wikidata and GBIF |
 | `relay/` | The Cloudflare Worker behind Sync and Identify |
+| `collector/` | The Cloudflare Worker that takes opt-in Crash reports |
 | `web/` | The landing page at `/`, the Web view at `/app/`, and the privacy and support pages |
 | `docs/adr/` | Architecture decision records |
 
@@ -84,6 +85,7 @@ Other commands:
 npm run db:generate     # regenerate drizzle/ after editing src/db/schema.ts
 npm run species:build   # rebuild assets/species*.json from scripts/species/curated.json
 npm run relay:test      # the relay's vitest suite
+npm run collector:test  # the collector's vitest suite
 npm run web:test        # the Web view's vitest suite
 ```
 
@@ -94,11 +96,12 @@ More detail:
 - [docs/agents/expo.md](docs/agents/expo.md): app code, commands and house rules
 - [docs/agents/web.md](docs/agents/web.md): the landing page and Web view
 - [docs/agents/relay.md](docs/agents/relay.md): the relay Worker
+- [docs/agents/collector.md](docs/agents/collector.md): the collector Worker
 - [docs/agents/app-store.md](docs/agents/app-store.md): store builds and releases
 
 ## Stack
 
-Expo SDK 57 · React Native · expo-router · expo-sqlite + Drizzle · TypeScript · Cloudflare Workers (relay and site) · Vite + sql.js (Web view)
+Expo SDK 57 · React Native · expo-router · expo-sqlite + Drizzle · TypeScript · Cloudflare Workers (relay, collector and site) · Vite + sql.js (Web view)
 
 ## License
 

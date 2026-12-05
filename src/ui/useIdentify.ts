@@ -13,7 +13,7 @@ import { getSpecies, type Species } from '@/src/core/species';
 import { RELAY_URL } from '@/src/core/sync';
 import { db } from '@/src/db/client';
 import { prepare } from '@/src/ui/Photo';
-import { APP_TOKEN } from '@/src/ui/useSync';
+import { APP_TOKEN } from '@/src/ui/appToken';
 
 const IDENTIFY_LONG_EDGE = 1280;
 

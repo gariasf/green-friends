@@ -22,6 +22,10 @@ Versioned-docs-first rules, commands, and house rules for the app code, and the 
 
 Sync's Cloudflare Worker in `relay/`: routes, commands, deploys and never committing a token. See `docs/agents/relay.md`.
 
+### Collector
+
+The Worker in `collector/` that takes the phone's Usage data and Crash reports: its route, the allowlist it shares with the app, commands, deploys, and no logs or IP. See `docs/agents/collector.md`.
+
 ### Web view
 
 Sync's read-only Web view at `/app/` and the public landing page at `/`, both in `web/`: how the Web view runs `src/core` over sql.js, the landing page's words and search setup, commands, deploys. See `docs/agents/web.md`.

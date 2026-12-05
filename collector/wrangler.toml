@@ -1,0 +1,20 @@
+name = "green-friends-collector"
+main = "src/index.ts"
+compatibility_date = "2026-08-22"
+# Only the zone's hostname, so the WAF sees every request.
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "t.your-green-friends.com", custom_domain = true }]
+
+# Workers Logs would keep each request's country and URL.
+[observability]
+enabled = false
+
+[[analytics_engine_datasets]]
+binding = "EVENTS"
+dataset = "green_friends_events"
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1002"
+simple = { limit = 20, period = 60 }

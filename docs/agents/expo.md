@@ -19,7 +19,7 @@ Green Friends is an Expo (CNG) app (ADR-0001):
 | Your change touches                                                        | Read first                   |
 | -------------------------------------------------------------------------- | ---------------------------- |
 | a screen, a component, styling, type, icons, motion, photos, accessibility | `docs/agents/expo-ui.md`     |
-| Sync, a Pairing link, Identify, or anything else that goes online          | `docs/agents/expo-online.md` |
+| Sync, a Pairing link, Identify, sharing, or anything else that goes online | `docs/agents/expo-online.md` |
 | the schema, a migration, Export, Import, the Species catalog, Care Guides  | `docs/agents/expo-data.md`   |
 | `app.json`, a config plugin, a dependency, native code, the icon or splash | `docs/agents/expo-native.md` |
 
@@ -34,7 +34,7 @@ Expo ships breaking changes every SDK release. Before writing code that touches 
 ## Commands
 
 ```bash
-npm run check                      # typecheck, lint and tests of the app, the Web view and the relay
+npm run check                      # typecheck, lint and tests of the app, the Web view, the relay and the collector
 npx expo install <package>         # ALWAYS use instead of npm add — resolves SDK-compatible versions
 npx expo customize tsconfig.json   # regenerate the git-ignored typed routes: a fresh checkout, a new route
 npm run db:generate                # drizzle-kit: regenerate drizzle/ after editing src/db/schema.ts
@@ -65,6 +65,7 @@ A side effect outside the database goes through a small adapter the core functio
 | `ShareSheet`            | `src/core/export.ts`   | `app/(tabs)/settings/index.tsx`  | expo-sharing                           |
 | `SyncRelay`, `SyncKeys` | `src/core/sync.ts`     | `src/ui/useSync.ts`              | `fetch`, expo-file-system, expo-crypto |
 | `IdentifyRelay`         | `src/core/identify.ts` | `src/ui/useIdentify.ts`          | `fetch`                                |
+| `Collector`             | `src/core/sharing.ts`  | `src/ui/useSharing.ts`           | expo-file-system                       |
 
 - The database stores a photo's filename only, since the app container's absolute path moves between installs. `photoUri` resolves it at render time.
 - `PendingNotifications` replaces the pending Daily Digests and remembers the soonest, or today's once shown, in `Documents/digest.json`: the phone's own, never in an Export. A digest time moved later then never shows today's twice.
@@ -99,6 +100,7 @@ A side effect outside the database goes through a small adapter the core functio
 - Boot (`migrate`, `seedSpecies`) runs at module scope in `app/_layout.tsx`, where no boundary reaches. `boot()` catches, and the layout shows `ScreenFailure` with a retry in place of the screens.
 - What fails away from any screen tells the owner in Settings, never the console: Sync through `SyncStatus`'s problem, the Daily Digests through `useDigestProblem` (`src/ui/useDigests.ts`), a `caution` line under the Digest time, with Open Settings when iOS has notifications off for the app.
 - A form a core mutation refuses says why in an alert (`alertError`, `src/ui/Form.tsx`).
+- `alertError` also records the error as a Crash report while the user shares them (`docs/agents/expo-online.md`, Sharing). Its title is one of `ERROR_ALERTS` (`src/core/allowlist.ts`), and a new one goes to the collector before the app (`docs/agents/collector.md`).
 
 ## Tests
 

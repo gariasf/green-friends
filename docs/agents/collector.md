@@ -1,0 +1,69 @@
+# Collector
+
+`collector/` is the Worker that takes what the phone shares, Usage data and Crash reports (ADR-0013, spec #113): it checks each batch against the allowlist it shares with the app, and writes one Analytics Engine data point per event. Read this before changing it, `src/core/allowlist.ts`, or anything the phone sends. The phone's side is in `docs/agents/expo-online.md`.
+
+It's its own npm package, like `relay/`: root `npm test` and `npm run typecheck` leave it out (`tsconfig.json` excludes it), root `npm run lint` and `npm run check` cover it.
+
+## What it does
+
+- **One route:** `POST /v1/batch` at `https://t.your-green-friends.com`. Any other path is 404, any other method 405.
+- **Its checks, in this order:**
+  1. The client IP's rate limit (the `LIMITER` binding, 20 a minute): 429.
+  2. A `Content-Length`, since a body's size can't be checked before it's read without one: 411.
+  3. At most 64 KB (`BATCH_MAX_BYTES`): 413.
+  4. JSON that passes the allowlist (`batchProblem`): 400, with the path of the first thing wrong as its body, such as `events[0].fields.alert`.
+- **A batch that passes** gets 204, and each of its events becomes one data point in the `green_friends_events` dataset (the `EVENTS` binding).
+- **It needs no secret** (ADR-0013), so the store build carries none (ADR-0012). Anyone can post to it; the allowlist, the size caps and the rate limits bound what that gets them.
+
+### A data point
+
+| Part          | Holds                                                                                                             |
+| ------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `index1`      | the event's name                                                                                                  |
+| `blob1`–`9`   | the envelope, in `ENVELOPE_FIELDS`' order: schemaVersion, consentVersion, appVersion, build, channel, iosMajor, language, region, batchId |
+| `blob10`      | the event's local day                                                                                             |
+| `blob11`…     | the event's fields, in the order `EVENT_FIELDS` lists them; a list is joined by newlines |
+| `double1`     | the event's place in its batch                                                                                    |
+
+- An `error` fills `blob11`–`15`: alert, name, message, frames, screen.
+- `batchId` with `double1` names one event, which is how a reader drops duplicates. The id is random for each batch and the phone keeps it only until that batch lands, so a batch sent twice (its 204 lost on the way back) carries the same id both times. It says nothing about the phone.
+- Queries weight by `_sample_interval`, since Analytics Engine samples at volume.
+
+## The allowlist is the contract
+
+`src/core/allowlist.ts` is one file, imported by the app's core (`src/core/sharing.ts`) and by the Worker, as the Web view imports core. It lists the envelope, every event name and each field's shape, enumeration and maximum length.
+
+- **A batch with anything outside it is refused whole,** so a mismatch fails in tests instead of quietly losing data.
+- **Positions are fixed by order.** `ENVELOPE_FIELDS`' keys and each event's fields in `EVENT_FIELDS` are written as blobs in the order the file lists them. Add at the end; never reorder or remove.
+- **A new event, field or enumeration value** means, together: the allowlist, the privacy policy and the App Privacy label. The collector is deployed before any app that sends it ships, or that app's batches get 400 and are dropped.
+- **An error alert's title** is one of `ERROR_ALERTS`, and `alertError` takes nothing else. A new alert is a new enumeration value.
+- **The contract's tests** sit on both sides. `src/core/sharing.test.ts` holds everything the app can record to the allowlist. `collector/test/collector.test.ts` posts a batch the app's own module built, and the same batch changed.
+
+## Commands
+
+```bash
+npm --prefix collector ci             # its own dependencies (root npm install doesn't reach them)
+npm run collector:test                # vitest in the Workers runtime (@cloudflare/vitest-pool-workers)
+npm --prefix collector run typecheck  # regenerates worker-configuration.d.ts (git-ignored) from wrangler.toml, then tsc
+npm --prefix collector run dev        # wrangler dev on localhost:8787, where a development build sends
+npm run collector:deploy              # wrangler deploy, by hand (no CI deploys)
+```
+
+- The tests call the Worker's `fetch` with stand-in bindings, to read the data points it writes and to make the limiter refuse.
+- A `Request` built in a test carries no `Content-Length`, so the tests set it. Over real HTTP the client does: check 411 and 413 with `curl` against `wrangler dev`.
+- To see a development build's batch arrive, run `wrangler dev` and send the app to the background: its log shows `POST /v1/batch 204`.
+
+## Deploys
+
+- `wrangler deploy` makes the custom domain itself, the DNS record and the certificate, from `routes` in `collector/wrangler.toml`.
+- **Only the zone's hostname serves it** (`workers_dev = false`, `preview_urls = false`), so every request passes the zone's WAF first.
+- **The WAF rule.** The zone's one free rate-limiting rule covers `t.your-green-friends.com`. It's set in the dashboard, under Security, since Wrangler's login can't edit rulesets.
+
+## House rules
+
+- **No logs.** `[observability] enabled = false` stays in `wrangler.toml`: Workers Logs would keep each request's URL and country. The Worker never calls `console.log` with anything from a request.
+- **No IP.** The IP is the limiter's key and goes nowhere else. The Worker never reads `request.cf`, and writes nothing from a request's headers.
+- **Only what the allowlist names is written.** A data point is built from the allowlist's keys, never by copying a batch.
+- Never commit a Cloudflare API token or account id. `wrangler login` keeps its OAuth token in the user's home directory.
+- `compatibility_date` can't be newer than the `workerd` that `@cloudflare/vitest-pool-workers` bundles, or the tests won't start; bump the two together.
+- After editing `wrangler.toml`'s bindings, run the typecheck so `Env` follows.

@@ -44,12 +44,13 @@ import {
 } from '@/src/core/settings';
 import { getSpeciesDatasetVersion } from '@/src/core/species';
 import { db, withScratchDb } from '@/src/db/client';
+import { HAS_APP_TOKEN } from '@/src/ui/appToken';
 import { alertError } from '@/src/ui/Form';
 import { photoFiles } from '@/src/ui/Photo';
 import { colors } from '@/src/ui/theme';
 import { NOTIFICATIONS_OFF, useDigestProblem } from '@/src/ui/useDigests';
+import { sharing, useSharesCrashReports } from '@/src/ui/useSharing';
 import {
-  HAS_APP_TOKEN,
   pairingLink,
   resetSync,
   restoreSnapshot,
@@ -104,6 +105,7 @@ export default function SettingsScreen() {
   const save = (patch: SettingsPatch) => setSettings(updateSettings(db, patch));
 
   const digestProblem = useDigestProblem();
+  const sharesCrashReports = useSharesCrashReports();
   const syncStatus = useSyncStatus();
   const link = syncStatus.on ? pairingLink() : null;
   const [now, setNow] = useState(() => new Date());
@@ -377,6 +379,23 @@ export default function SettingsScreen() {
             </HStack>
           </Button>
           <Button label="Import garden" onPress={importGarden} />
+        </Section>
+
+        <Section
+          modifiers={ROWS}
+          title="Help improve Green Friends"
+          footer={
+            <Text>
+              Anonymous counts and error reports. Never your plants&apos; names, notes, photos or
+              anything you type.
+            </Text>
+          }
+        >
+          <Toggle
+            label="Share crash reports"
+            isOn={sharesCrashReports}
+            onIsOnChange={sharing.shareCrashReports}
+          />
         </Section>
 
         <Section
