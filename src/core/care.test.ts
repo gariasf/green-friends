@@ -6,19 +6,16 @@ import { NO_SCHEDULE, archivePlant, createPlant, updatePlant, type CareSchedule 
 import { updateSettings } from './settings';
 import { seedSpecies } from './species';
 
-/** The one plant in the garden, evaluated on `today`. */
 function onlyPlantOn(db: Db, today: string) {
   const [plant, ...rest] = evaluateCare(db, today);
   expect(rest).toEqual([]);
   return plant;
 }
 
-/** The care statuses of the one plant in the garden on `today`. */
 function careOn(db: Db, today: string) {
   return onlyPlantOn(db, today).care;
 }
 
-/** The next care of the one plant in the garden on `today`. */
 function nextCareOn(db: Db, today: string) {
   return nextCare(onlyPlantOn(db, today), today);
 }
@@ -57,7 +54,6 @@ describe('due-ness from the Care Log', () => {
 
   test('the creation anchor is the local day the plant was created, not the UTC day', () => {
     const db = gardenDb();
-    // 23:30 UTC on the 21st is already the 22nd where the tests run (Pacific/Auckland).
     createPlant(db, { speciesId: MONSTERA }, new Date('2026-09-21T23:30:00.000Z'));
 
     expect(careOn(db, '2026-09-28').water).toEqual({ state: 'upcoming', dueOn: '2026-09-29' });
@@ -110,10 +106,6 @@ describe('due-ness from the Care Log', () => {
 });
 
 describe('Soil checks', () => {
-  /**
-   * A Monstera (watered every 7 days, 14 in the Dormant season, fed every 30), created on Sep 1 and
-   * watered on `watered`, its soil checked on each of `checked`.
-   */
   function checkedMonstera(watered: string, ...checked: string[]) {
     const db = gardenDb();
     const plant = createPlant(db, { speciesId: MONSTERA }, noon(2026, 9, 1));
@@ -126,7 +118,6 @@ describe('Soil checks', () => {
   }
 
   test('one on the day watering is Due holds it back a quarter of the interval, rounded up', () => {
-    // Growing: 7 days, so 2 more after the check.
     const growing = checkedMonstera('2026-09-22', '2026-09-29');
     expect(careOn(growing, '2026-09-30').water).toEqual({ state: 'upcoming', dueOn: '2026-10-01' });
     expect(careOn(growing, '2026-10-01').water).toEqual({
@@ -134,7 +125,6 @@ describe('Soil checks', () => {
       dueOn: '2026-10-01',
       daysOverdue: 0,
     });
-    // Dormant: 14 days, so 4 more.
     const dormant = checkedMonstera('2026-11-02', '2026-11-16');
     expect(careOn(dormant, '2026-11-16').water).toEqual({ state: 'upcoming', dueOn: '2026-11-20' });
   });
@@ -191,9 +181,7 @@ describe('seasons', () => {
       noon(2026, 10, 25),
     );
 
-    // Growing season (March-October by default): 7 days.
     expect(careOn(db, '2026-10-31').water).toEqual({ state: 'upcoming', dueOn: '2026-11-01' });
-    // Dormant season from November: 14 days.
     expect(careOn(db, '2026-11-01').water).toEqual({ state: 'upcoming', dueOn: '2026-11-08' });
     expect(careOn(db, '2026-11-08').water).toMatchObject({ state: 'due', daysOverdue: 0 });
   });
@@ -230,7 +218,6 @@ describe('seasons', () => {
 
     expect(careOn(db, '2026-11-14').fertilize).toEqual({ state: 'paused', until: '2027-03-01' });
     expect(careOn(db, '2027-02-28').fertilize).toEqual({ state: 'paused', until: '2027-03-01' });
-    // Not 105 days overdue: never earlier than the first day of the Season.
     expect(careOn(db, '2027-03-01').fertilize).toEqual({
       state: 'due',
       dueOn: '2027-03-01',
@@ -335,24 +322,20 @@ describe('effective schedule', () => {
     const db = gardenDb();
     const plant = createPlant(db, { speciesId: MONSTERA }, noon(2026, 9, 22));
 
-    // Watering every 3 days, Paused over winter; the species says 7 and 14.
     updatePlant(db, plant.id, { wateringGrowingDays: 3, wateringDormantDays: null });
 
     expect(careOn(db, '2026-09-25').water).toMatchObject({ state: 'due', dueOn: '2026-09-25' });
     expect(careOn(db, '2026-11-15').water).toEqual({ state: 'paused', until: '2027-03-01' });
-    // Fertilizing still follows the species.
     expect(careOn(db, '2026-09-25').fertilize).toEqual({ state: 'upcoming', dueOn: '2026-10-22' });
 
     updatePlant(db, plant.id, { wateringGrowingDays: null });
 
     expect(careOn(db, '2026-09-25').water).toEqual({ state: 'upcoming', dueOn: '2026-09-29' });
-    // Back on the species' Dormant interval: no longer Paused (and clamped to the season start).
     expect(careOn(db, '2026-11-15').water).toMatchObject({ state: 'due', dueOn: '2026-11-01' });
   });
 
   test('a repotting Override moves the repot due date of a plant with a species, and clearing it falls back', () => {
     const db = gardenDb();
-    // Monstera repots every 24 months; this one every 12, both from its creation on Sep 22.
     const plant = createPlant(db, { speciesId: MONSTERA }, noon(2026, 9, 22));
 
     updatePlant(db, plant.id, { repottingMonths: 12 });
@@ -419,7 +402,6 @@ describe('Needs Attention', () => {
 
   test("a plant's Due care types come in care-type order, each with its days Overdue", () => {
     const db = gardenDb();
-    // Watered every 7 days from creation (Due Sep 8), fed every 30 days from Aug 20 (Due Sep 19).
     createPlant(
       db,
       { speciesId: MONSTERA, lastDone: { fertilize: '2026-08-20' } },
@@ -449,7 +431,6 @@ describe('Needs Attention', () => {
 describe('next care', () => {
   test('is the care type Due soonest, in days from today', () => {
     const db = gardenDb();
-    // Fed on Aug 25, so fertilizing comes Due on Sep 24, before watering on Sep 29.
     createPlant(
       db,
       { speciesId: MONSTERA, lastDone: { fertilize: '2026-08-25' } },
@@ -461,7 +442,6 @@ describe('next care', () => {
 
   test('is the most Overdue care type once care is Overdue, in days below 0', () => {
     const db = gardenDb();
-    // Watering came Due on Sep 17, a week after creation; fertilizing on Aug 31, 30 days after Aug 1.
     createPlant(
       db,
       { speciesId: MONSTERA, lastDone: { fertilize: '2026-08-01' } },
@@ -479,8 +459,6 @@ describe('next care', () => {
   });
 
   test('is a Paused care type only when nothing comes Due before its Growing season, in days until then', () => {
-    // Watered every 3 weeks but never in the Dormant season (November to February), repotted every
-    // 3 years.
     const schedule: CareSchedule = { ...NO_SCHEDULE, wateringGrowingDays: 21, repottingMonths: 36 };
     const resting = gardenDb();
     createPlant(resting, { nickname: 'Barrel', schedule }, noon(2026, 9, 22));
@@ -494,8 +472,6 @@ describe('next care', () => {
     expect(nextCareOn(resting, '2026-12-01')).toEqual({ type: 'water', days: 90, paused: true });
     expect(nextCareOn(repotting, '2026-12-01')).toEqual({ type: 'repot', days: 14, paused: false });
 
-    // Watered every 14 days in the Dormant season, a Monstera watered on Feb 20 is next fed, on the
-    // first Growing day, before it is next watered.
     const feeding = gardenDb();
     createPlant(
       feeding,
@@ -508,7 +484,6 @@ describe('next care', () => {
   test('is none for a plant with no schedule for any care type', () => {
     const db = gardenDb();
     createPlant(db, { speciesId: MONSTERA, nickname: 'Monty' }, noon(2026, 9, 22));
-    // As after an Import of a plant whose Species this catalog doesn't know (ADR-0002).
     seedSpecies(db, { version: 2, species: [catalog.pothos] });
 
     expect(nextCareOn(db, '2026-09-29')).toBeNull();
@@ -578,12 +553,10 @@ describe('a Species that rests in summer', () => {
       noon(2026, 10, 25),
     );
 
-    // October is the garden's Growing season, so the cyclamen's Dormant one: 14 days.
     expect(careOn(db, '2026-10-31')).toMatchObject({
       water: { state: 'upcoming', dueOn: '2026-11-08' },
       fertilize: { state: 'paused', until: '2026-11-01' },
     });
-    // From November it grows: 5 days, so both are Due on the Season's first day.
     expect(careOn(db, '2026-11-01')).toMatchObject({
       water: { state: 'due', dueOn: '2026-11-01', daysOverdue: 0 },
       fertilize: { state: 'due', dueOn: '2026-11-01', daysOverdue: 0 },

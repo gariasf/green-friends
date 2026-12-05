@@ -11,10 +11,6 @@ import { PlantRow } from '@/src/ui/PlantRow';
 import { group, space } from '@/src/ui/theme';
 import { useAfterWrites } from '@/src/ui/useAfterWrites';
 
-/**
- * Archived plants (CONTEXT.md): out of care, their Care Log and photo kept. Each opens its Plant
- * screen, where it can be unarchived.
- */
 export default function ArchivedScreen() {
   const [plants, setPlants] = useState(() => listArchivedPlants(db));
   useAfterWrites(useCallback(() => setPlants(listArchivedPlants(db)), []));

@@ -30,10 +30,9 @@ import { db } from '@/src/db/client';
 import { alertError, TextButton } from '@/src/ui/Form';
 import { colors, font, pressedStyle, radius, space, text } from '@/src/ui/theme';
 
-/** Photo files live in the documents directory, which the system never clears, under photos/ (ADR-0001). */
+// In Documents, which the system never clears (ADR-0001).
 const folder = new Directory(Paths.document, 'photos');
 
-/** The app's photo folder, for the core's photo mutations. */
 export const photoFiles: PhotoFiles = {
   store(source, filename) {
     folder.create({ intermediates: true, idempotent: true });
@@ -50,21 +49,14 @@ export const photoFiles: PhotoFiles = {
     deleteIfThere(new File(folder, filename));
   },
   removeAll() {
-    // The folder goes with its files; the next store makes it again.
     if (folder.exists) folder.delete();
   },
 };
 
-/** Where a stored photo is on this install; the database keeps only its filename. */
 export function photoUri(filename: string | null): string | null {
   return filename === null ? null : Paths.join(folder, filename);
 }
 
-/**
- * Finds a Focal point for each live photo without one (spec #67), one at a time: photos from
- * before Focal points or from an older Export, or whose point Vision couldn't find when they
- * were added. A photo it fails on keeps none, to be tried again next time.
- */
 export async function findMissingFocus(): Promise<void> {
   for (const photo of photosWithoutFocus(db)) {
     try {
@@ -75,32 +67,18 @@ export async function findMissingFocus(): Promise<void> {
   }
 }
 
-/** findMissingFocus, once at launch, from the root layout. */
 export function useFindMissingFocus(): void {
   useEffect(() => void findMissingFocus(), []);
 }
 
-/** The long edge of a stored photo, in pixels (ADR-0001). */
 const LONG_EDGE = 1600;
 
-/**
- * A picked photo, prepared for setPlantPhoto, with its Focal point: none where Vision found none
- * and the user left the centre as it was, so the launch pass tries again (useFindMissingFocus).
- */
 export type Picked = { prepared: string; focus: Focus | null };
 
-/** A photo as Frame photo opens on it: its point, or its centre where Vision found none. */
 type Found = { prepared: string; focus: Focus; byVision: boolean };
 
-/** The Plant screen's hero, as tall as this share of its width. */
 export const HERO_HEIGHT = 0.92;
 
-/**
- * Picking a photo: `choose` asks for one, prepares it for setPlantPhoto and finds its Focal
- * point, then `framing`, which the screen renders, shows Frame photo to correct the point (spec
- * #67). Use Photo hands the photo and its point to `onPick`; Cancel drops it. There's no
- * repositioning after that.
- */
 export function usePhotoPicker(onPick: (picked: Picked) => void): {
   choose: () => void;
   framing: ReactNode;
@@ -125,11 +103,6 @@ export function usePhotoPicker(onPick: (picked: Picked) => void): {
   };
 }
 
-/**
- * Asks for a photo, prepares it for setPlantPhoto, finds its Focal point and hands both to
- * `onFound`, telling the user when picking or preparing fails. Where Vision finds no point (the
- * simulator never does), the photo's centre.
- */
 async function choosePhoto(onFound: (found: Found) => void): Promise<void> {
   let prepared: string | null = null;
   try {
@@ -149,16 +122,11 @@ async function choosePhoto(onFound: (found: Found) => void): Promise<void> {
     );
     onFound(found);
   } catch (error) {
-    // A photo that got no further than preparing is dropped, as Cancel drops it.
     if (prepared) deleteIfThere(new File(prepared));
     alertError('Could not add the photo', error);
   }
 }
 
-/**
- * A photo a form has picked and prepared but not filed yet (New plant, Edit plant). A newer pick,
- * or leaving the form, deletes its prepared file; once filed, setPlantPhoto has moved it away.
- */
 export function useStagedPhoto(): { picked: Picked | null; stage: (next: Picked) => void } {
   const [picked, setPicked] = useState<Picked | null>(null);
   const staged = useRef<Picked | null>(null);
@@ -176,10 +144,6 @@ export function useStagedPhoto(): { picked: Picked | null; stage: (next: Picked)
   return { picked, stage };
 }
 
-/**
- * A form's photo (New plant, Edit plant): the square, which picks one too, and Add photo or
- * Replace photo beside it, the one button VoiceOver hears.
- */
 export function PhotoRow({
   uri,
   focus,
@@ -206,13 +170,8 @@ export function PhotoRow({
   );
 }
 
-/** The tallest the whole photo stands in Frame photo, as a share of the screen's height. */
 const FRAME_HEIGHT = 0.45;
 
-/**
- * Frame photo (spec #67): the whole photo with a marker on its Focal point, which a drag or a
- * tap moves, and beneath it how the Garden's square and the Plant screen's hero frame it.
- */
 function FramePhoto({
   found,
   onCancel,
@@ -226,10 +185,8 @@ function FramePhoto({
   const moved = focus !== found.focus;
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // The whole photo, as wide as the sheet allows, no taller than FRAME_HEIGHT of the screen.
   const width = Math.min(window.width - 2 * space.l, window.height * FRAME_HEIGHT * focus.aspect);
   const height = width / focus.aspect;
-  // A new responder when the photo's size changes, so a drag reads the size it's drawn at.
   const pan = useMemo(() => {
     const on = (at: number, length: number) => Math.min(1, Math.max(0, at / length));
     const move = ({ nativeEvent }: GestureResponderEvent) =>
@@ -296,10 +253,6 @@ function FramePhoto({
   );
 }
 
-/**
- * Asks for a photo from the camera or the library and prepares it. Resolves to the prepared
- * file, or null when the user backs out.
- */
 async function pickPhoto(): Promise<string | null> {
   const source = await chooseSource();
   if (source === null) return null;
@@ -314,12 +267,10 @@ async function pickPhoto(): Promise<string | null> {
   try {
     return await prepare(uri);
   } finally {
-    // The picker's full-size copy, prepared or not: no original is kept.
     deleteIfThere(new File(uri));
   }
 }
 
-/** The image at `uri` as a new JPEG at most `longEdge` pixels on its long edge. */
 export async function prepare(uri: string, longEdge = LONG_EDGE): Promise<string> {
   // Decoded first, EXIF orientation applied, so the long edge is the one the photo shows with.
   const loading = ImageManipulator.manipulate(uri);
@@ -349,20 +300,11 @@ function deleteIfThere(file: File): void {
   if (file.exists) file.delete();
 }
 
-/**
- * The style of a photo covering a `width` × `height` frame, placed so the frame centres on its
- * Focal point (framePosition); without one, React Native's own cover, on the centre. The frame
- * clips it.
- */
 export function coverStyle(focus: Focus | null, width: number, height: number): ImageStyle {
   if (!focus) return StyleSheet.absoluteFill;
   return { position: 'absolute', ...coverFrame(focus, width, height) };
 }
 
-/**
- * A plant's photo as a rounded square framed on its Focal point, or its initial on Ecru while it
- * has none; `radius` is `radius.inner` unless given (the Garden grid's are `radius.surface`).
- */
 export function PlantPhoto({
   uri,
   focus = null,
@@ -394,11 +336,6 @@ export function PlantPhoto({
   );
 }
 
-/**
- * What stands in for a missing photo (#55, variant D on prototype/quiet-icons): the first letter
- * of the plant's name in Young Serif, in the tint, at 30% of the tile on a paler Ecru so photos
- * lead the Garden (spec #84); nothing while it has no name yet.
- */
 export function Initial({ name, size }: { name: string; size: number }) {
   return (
     <Text

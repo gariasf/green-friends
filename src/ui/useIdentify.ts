@@ -15,10 +15,8 @@ import { db } from '@/src/db/client';
 import { prepare } from '@/src/ui/Photo';
 import { APP_TOKEN } from '@/src/ui/useSync';
 
-/** The long edge of the photo Identify sends, in pixels (ADR-0007). */
 const IDENTIFY_LONG_EDGE = 1280;
 
-/** Why Identify didn't work, in the words New plant shows inline. */
 const FAILURE = {
   offline: 'Identify needs a connection.',
   unavailable: "Identify isn't available right now. Try again tomorrow.",
@@ -31,7 +29,6 @@ class IdentifyError extends Error {
   }
 }
 
-/** The relay's `POST /identify` (docs/agents/relay.md), over fetch. */
 const relay: IdentifyRelay = {
   async identify(jpeg) {
     let response: Response;
@@ -42,7 +39,6 @@ const relay: IdentifyRelay = {
         body: jpeg as Uint8Array<ArrayBuffer>,
       });
     } catch {
-      // fetch throws only when no answer came: offline, or the network failed on the way.
       throw new IdentifyError('offline');
     }
     if (response.status === 429) throw new IdentifyError('unavailable');
@@ -57,14 +53,8 @@ export type IdentifyState =
   | { kind: 'suggestions'; suggestions: { species: Species; confidence: Confidence }[] }
   | { kind: 'failed'; message: string };
 
-/**
- * Identify for New plant: `run` sends the prepared photo through the relay, only when the user taps
- * for it, and turns the candidates into Suggestions; `clear` forgets them, and any answer still on
- * its way, as when the photo changes.
- */
 export function useIdentify() {
   const [state, setState] = useState<IdentifyState>({ kind: 'idle' });
-  // Each run's number; an answer for an older one (the photo since replaced) is dropped.
   const latest = useRef(0);
 
   const run = useCallback(async (prepared: string) => {
@@ -97,13 +87,11 @@ export function useIdentify() {
   return { state, run, clear };
 }
 
-/** The prepared photo as JPEG bytes at most IDENTIFY_LONG_EDGE on its long edge. */
 async function shrink(prepared: string): Promise<Uint8Array> {
   const file = new File(await prepare(prepared, IDENTIFY_LONG_EDGE));
   try {
     return await file.bytes();
   } finally {
-    // Only the prepared photo stays; this copy was for Pl@ntNet.
     file.delete();
   }
 }

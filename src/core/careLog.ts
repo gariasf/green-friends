@@ -13,16 +13,12 @@ export type CareEventType = (typeof CARE_EVENT_TYPES)[number];
 export type NewCareEvent = {
   plantId: string;
   type: CareEventType;
-  /** The local calendar day it happened ('YYYY-MM-DD', ADR-0005); today when omitted, never future. */
   occurredOn?: string;
-  /** Free text; required for a Note. */
   note?: string | null;
-  /** Repot only: the new pot size (cm) and soil, which also become the Current Pot when this is the newest repot. */
   potSizeCm?: number | null;
   soil?: string | null;
 };
 
-/** A plant's Care Log (CONTEXT.md): its live Care Events, newest first. */
 export function listCareEvents(db: Db, plantId: string): CareEvent[] {
   return db
     .select()
@@ -32,16 +28,10 @@ export function listCareEvents(db: Db, plantId: string): CareEvent[] {
     .all();
 }
 
-/** Every Care Event row, Deleted ones included as tombstones: the care_events table an Export carries (ADR-0002). */
 export function listCareEventRows(db: Db): CareEvent[] {
   return db.select().from(careEvents).orderBy(careEvents.createdAt).all();
 }
 
-/**
- * Appends a Care Event to a live plant's Care Log. Due-ness derives from the log on the next
- * evaluation; nothing else is stored, except that a repot newer than every other repot sets the
- * plant's Current Pot (CONTEXT.md).
- */
 export function logCareEvent(db: Db, input: NewCareEvent, now: Date = new Date()): CareEvent {
   const stamp = now.toISOString();
   const today = localDay(now);
@@ -81,7 +71,6 @@ export function logCareEvent(db: Db, input: NewCareEvent, now: Date = new Date()
   return event;
 }
 
-/** A live Care Event by id; throws for an unknown or Deleted one. */
 export function getCareEvent(db: Db, id: string): CareEvent {
   const event = db
     .select()
@@ -92,7 +81,6 @@ export function getCareEvent(db: Db, id: string): CareEvent {
   return event;
 }
 
-/** The fields editCareEvent may change; anything else on a patch object is ignored. */
 const EDITABLE = [
   'occurredOn',
   'note',
@@ -102,12 +90,6 @@ const EDITABLE = [
 
 export type CareEventPatch = Partial<Pick<CareEvent, (typeof EDITABLE)[number]>>;
 
-/**
- * Edits a live Care Event: the day it happened, its text, a repot's pot size and soil; its type
- * and plant are fixed. Due-ness re-derives from the Care Log on the next evaluation, while the
- * Current Pot stays as it is, even for the newest repot (CONTEXT.md). Undefined entries leave the
- * field as it is; timestamps and tombstones are never patchable.
- */
 export function editCareEvent(
   db: Db,
   id: string,
@@ -127,12 +109,7 @@ export function editCareEvent(
   return next;
 }
 
-/**
- * What every stored Care Event satisfies: a known type, a real calendar day, trimmed text, text on
- * a Note and none on a Soil check, and a pot size or soil only on a repot, the size positive.
- * Logging and editing also keep the day out of the future; an Import doesn't, since an Export from
- * a timezone ahead may carry a day that is still tomorrow here.
- */
+// No future-day check here: an Import from a timezone ahead may carry a day that is tomorrow here.
 export function validateCareEvent(event: CareEvent): void {
   if (!CARE_EVENT_TYPES.includes(event.type)) {
     throw new Error(`Not a Care Event type: ${event.type}`);
@@ -150,11 +127,6 @@ export function validateCareEvent(event: CareEvent): void {
   checkPotSize(event.potSizeCm);
 }
 
-/**
- * Deletes a live Care Event (CONTEXT.md, Deleted) as a tombstone, so the deletion survives Export
- * and Import (ADR-0002). Due-ness re-derives from what is left of the Care Log; the Current Pot
- * stays as it is. Throws for an unknown or already Deleted event.
- */
 export function deleteCareEvent(db: Db, id: string, now: Date = new Date()): CareEvent {
   const stamp = now.toISOString();
   const tombstone = db
@@ -167,7 +139,6 @@ export function deleteCareEvent(db: Db, id: string, now: Date = new Date()): Car
   return tombstone;
 }
 
-/** The day of the plant's newest live repot Care Event; '' when there is none. */
 function newestRepotDay(db: Db, plantId: string): string {
   const row = db
     .select({ on: max(careEvents.occurredOn) })

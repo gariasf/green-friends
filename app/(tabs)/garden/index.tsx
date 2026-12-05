@@ -18,12 +18,6 @@ function readGarden() {
   return { plants: listPlants(db), archivedCount: listArchivedPlants(db).length };
 }
 
-/**
- * Garden: every live plant by Display Name as a grid of photos (spec #61), two abreast, one at
- * accessibility text sizes so names don't break mid-word, each opening its Plant screen; Archived
- * plants have a view of their own. Read again after writes: a photo is a row of its own, which a
- * live query over plants would miss.
- */
 export default function GardenScreen() {
   const [{ plants, archivedCount }, setGarden] = useState(readGarden);
   useAfterWrites(useCallback(() => setGarden(readGarden()), []));

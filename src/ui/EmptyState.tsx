@@ -5,10 +5,6 @@ import { TextButton } from '@/src/ui/Form';
 import { Icon, type IconName } from '@/src/ui/Icon';
 import { colors, space, text, TITLE2_MAX_SCALE } from '@/src/ui/theme';
 
-/**
- * What a screen or a list shows while it has nothing to show (spec #22): a symbol, a title, one
- * line of explanation where the title needs one and, where one applies, the action that fills it.
- */
 export function EmptyState({
   symbol,
   title,

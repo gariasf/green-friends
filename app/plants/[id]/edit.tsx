@@ -23,24 +23,15 @@ import { scientificBeneath } from '@/src/ui/words';
 import { PickedSpecies, SpeciesSearch } from '@/src/ui/SpeciesPicker';
 import { colors, group, pressedStyle, space, text } from '@/src/ui/theme';
 
-/**
- * A plant's details (spec #8): its Species, which a plant without one can gain (#31), its nickname
- * and Current Pot, per care type the Species default or an Override that shadows it (ADR-0003),
- * and Archive, Unarchive or Delete. Overrides stay through a change of Species. A modal like New
- * plant, with Cancel and Save in its header (spec #92); leaving with changes asks first, and
- * Archive and Unarchive save them (#90).
- */
 export default function EditPlantScreen() {
   const { id } = useLocalSearchParams<'/plants/[id]/edit'>();
   const [plant] = useState(() => getPlant(db, id));
   const [displayName] = useState(() => getDisplayName(db, id));
-  /** Its photo as filed; a photo picked here shows in its place until Save files it (#103). */
   const [filed] = useState(() =>
     [...listPlants(db), ...listArchivedPlants(db)].find((candidate) => candidate.id === id),
   );
   const staged = useStagedPhoto();
   const photoPicker = usePhotoPicker(staged.stage);
-  /** The plant's Species as the catalog knows it: null without one, or for an imported unknown one. */
   const [species, setSpecies] = useState<Species | null>(() =>
     plant.speciesId ? getSpecies(db, plant.speciesId) : null,
   );
@@ -58,7 +49,6 @@ export default function EditPlantScreen() {
     schedule.changed;
   const leave = useConfirmDiscard(changed, 'Discard your changes?');
 
-  /** Saves the form, or says why it can't; whether it saved. */
   const apply = (): boolean => {
     const problem = potSizeProblem(potSizeCm) ?? schedule.problem;
     if (problem) {
@@ -83,7 +73,6 @@ export default function EditPlantScreen() {
     }
   };
   const save = () => apply() && leave();
-  /** Archive and Unarchive keep what the form changed rather than drop it. */
   const thenLeave = (act: () => void) => () => {
     if (changed && !apply()) return;
     act();
@@ -101,7 +90,6 @@ export default function EditPlantScreen() {
           style: 'destructive',
           onPress: () => {
             deletePlant(db, photoFiles, plant.id);
-            // Back to what opened Edit; a Plant screen there closes itself once its plant is gone.
             leave();
           },
         },
@@ -178,7 +166,6 @@ export default function EditPlantScreen() {
       {photoPicker.framing}
       <Field
         label="Nickname"
-        // Blank, the plant goes by its species' name (CONTEXT.md, Display Name).
         placeholder={species?.colloquialName ?? 'Required without a known species'}
         value={nickname}
         onChangeText={setNickname}
@@ -225,7 +212,7 @@ function Action({ label, hint, onPress }: { label: string; hint: string; onPress
   return (
     <Pressable
       accessibilityRole="button"
-      // The hint says the line beneath; the label alone keeps VoiceOver from reading it twice.
+      // The hint carries the line beneath: in the label too, VoiceOver would read it twice.
       accessibilityLabel={label}
       accessibilityHint={hint}
       onPress={onPress}

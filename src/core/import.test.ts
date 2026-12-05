@@ -30,18 +30,14 @@ import {
 import { eraseAllData, getSettings, updateSettings } from './settings';
 import { seedSpecies } from './species';
 
-/** 08:00 on Sep 24 where the tests run (Auckland). */
 const NOW = new Date(2026, 8, 24, 8);
 
-/** One install of the app: its database and its photo folder. */
 type Device = { db: Db; store: ReturnType<typeof photoStore> };
 
-/** A device as after first launch, with the pinned catalog, unless given another database. */
 function device(db: Db = gardenDb()): Device {
   return { db, store: photoStore() };
 }
 
-/** The zip an Export of the device's Garden hands the share sheet. */
 async function exportOf({ db, store }: Device, now = NOW): Promise<Uint8Array> {
   const zips: Uint8Array[] = [];
   await shareExport(
@@ -54,15 +50,10 @@ async function exportOf({ db, store }: Device, now = NOW): Promise<Uint8Array> {
   return zips[0];
 }
 
-/** Imports `zip` into the device's Garden, bringing it forward in a fresh scratch database. */
 function importInto({ db, store }: Device, zip: Uint8Array, files = store.files): void {
   importExport(db, files, emptyDb(), zip, NOW);
 }
 
-/**
- * `zip` with its export.json and files as `edit` leaves them, or whatever `edit` returns instead:
- * an Export spoiled on its way.
- */
 function spoiled(
   zip: Uint8Array,
   edit: (json: any, files: Unzipped) => Uint8Array | void,
@@ -72,7 +63,6 @@ function spoiled(
   return edit(json, files) ?? zipSync({ 'export.json': strToU8(JSON.stringify(json)), ...files });
 }
 
-/** Everything an Import may change on a device: every row, tombstones included, and the photo files. */
 function contents({ db, store }: Device) {
   return {
     plants: listPlantRows(db),
@@ -83,11 +73,6 @@ function contents({ db, store }: Device) {
   };
 }
 
-/**
- * A Garden with one of everything an Export carries: a Species plant with its Care Log (a
- * backdated watering, a Note, a repot, a Deleted feed) and a replaced photo, an Archived
- * species-less plant with an Override, a Deleted plant, and edited settings.
- */
 function plantGarden({ db, store }: Device) {
   const monty = createPlant(
     db,
@@ -120,7 +105,6 @@ function plantGarden({ db, store }: Device) {
   return { monty, fern, pothos };
 }
 
-/** The phone's Garden, and a tablet restored from its Export. */
 async function phoneAndTablet() {
   const phone = device();
   const garden = plantGarden(phone);
@@ -130,10 +114,6 @@ async function phoneAndTablet() {
   return { phone, tablet, ...garden, note };
 }
 
-/**
- * A tablet restored from the phone, which then gave Fern a photo, planted Ivy with a photo and a
- * watering, and moved the digest: the phone's Export now would change the tablet in every table.
- */
 async function tabletBehindPhone() {
   const { phone, tablet, fern } = await phoneAndTablet();
   const later = noon(2026, 9, 23);
@@ -206,7 +186,6 @@ describe('Import', () => {
   });
 
   describe('merges row by row, the newer edit winning', () => {
-    /** Edits every table a day after plantGarden's last write. */
     function editEverything({ db, store }: Device, plantId: string, noteId: string) {
       updatePlant(db, plantId, { nickname: 'Big Monty' }, noon(2026, 9, 23));
       editCareEvent(db, noteId, { note: 'Mites gone' }, noon(2026, 9, 23));
@@ -334,7 +313,6 @@ describe('Import', () => {
       const { phone, tablet } = await tabletBehindPhone();
       const zip = await exportOf(phone);
       const before = contents(tablet);
-      // The photos go in after the plants and their Care Log, in the same transaction.
       tablet.db.run(
         sql`CREATE TRIGGER full BEFORE INSERT ON photos BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END`,
       );
@@ -356,7 +334,6 @@ describe('Import', () => {
       expect(() => importInto(tablet, zip)).toThrow(
         'This export is from a newer version of Green Friends. Update the app to import it',
       );
-      // Its own class, so the Web view can say it needs the update instead.
       expect(() => importInto(tablet, zip)).toThrow(NewerExportError);
 
       expect(contents(tablet)).toEqual(before);
@@ -365,7 +342,6 @@ describe('Import', () => {
     test('an older one comes forward through the migrations', async () => {
       const phone = device();
       plantGarden(phone);
-      // Schema version 3: plants and their Care Log, before Archive (4) and photos (5).
       const v3 = spoiled(await exportOf(phone), (json, files) => {
         json.schema_version = 3;
         delete json.photos;
@@ -388,7 +364,6 @@ describe('Import', () => {
   test('one from before Focal points brings its photos in framed on their centre', async () => {
     const phone = device();
     plantGarden(phone);
-    // Schema version 7, before photos had a Focal point (8).
     const v7 = spoiled(await exportOf(phone), (json) => {
       json.schema_version = 7;
       for (const photo of json.photos) {
@@ -413,14 +388,12 @@ describe('Import', () => {
   });
 
   describe('keeps a Species this catalog lacks, which a newer one on the exporting device has', () => {
-    /** A device still on the catalog before Pothos. */
     function olderCatalogDevice(): Device {
       const db = openTestDb();
       seedSpecies(db, { version: 1, species: [catalog.monstera] });
       return device(db);
     }
 
-    /** A Pothos with no nickname, watered on its own Override, imported where the catalog lacks Pothos. */
     async function driftedPothos() {
       const phone = device();
       const pothos = createPlant(phone.db, { speciesId: POTHOS }, noon(2026, 9, 20));
@@ -491,12 +464,10 @@ describe('Import', () => {
 
   describe('refuses, changing nothing, an Export it cannot import whole', () => {
     const NOT_AN_EXPORT = 'This file is not a Green Friends export';
-    // Rows of tabletBehindPhone's Export.
     const livePhoto = (json: any) => json.photos.find((photo: any) => photo.deleted_at === null);
     const plantNamed = (json: any, nickname: string) =>
       json.plants.find((plant: any) => plant.nickname === nickname);
     const note = (json: any) => json.care_events.find((event: any) => event.type === 'note');
-    /** Files the first live photo under `filename`, in its row and in the zip. */
     const refile = (json: any, files: Unzipped, filename: string) => {
       const photo = livePhoto(json);
       files[`photos/${filename}`] = files[`photos/${photo.filename}`];

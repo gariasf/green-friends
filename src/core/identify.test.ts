@@ -25,7 +25,6 @@ const suggest = (...candidates: IdentifyCandidate[]) =>
 
 describe('suggestSpecies over the bundled name index', () => {
   it('matches by GBIF key before the name', () => {
-    // Monstera deliciosa's GBIF key, under a name outside the catalog.
     expect(suggest(candidate('Quercus robur', 0.64, 2868241))).toEqual([
       { speciesId: MONSTERA, confidence: 'likely' },
     ]);

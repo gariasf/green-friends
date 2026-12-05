@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, font, pressedStyle, radius, space, text } from '@/src/ui/theme';
 
-/** A selectable pill on a fill; picked, on a pale tint with its label in ink (spec #92). */
 export function Chip({
   label,
   selected,
@@ -31,7 +30,6 @@ export function Chip({
   );
 }
 
-/** A wrapping row of chips where at most one option is selected; a new pick ticks like a picker. */
 export function ChipGroup<T>({
   options,
   value,

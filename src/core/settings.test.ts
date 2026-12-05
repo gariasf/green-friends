@@ -92,7 +92,6 @@ describe('Erase all data', () => {
     const store = photoStore();
     const plant = createPlant(db, { speciesId: MONSTERA }, NOON_SEP_22);
     setPlantPhoto(db, store.files, plant.id, 'file:///cache/pick.jpg');
-    // Left behind by a photo save interrupted between its file and its row.
     store.files.store('file:///cache/lost.jpg', 'orphan.jpg');
 
     eraseAllData(db, store.files);

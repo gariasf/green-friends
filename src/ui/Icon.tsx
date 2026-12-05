@@ -27,11 +27,7 @@ import { SunIcon } from 'phosphor-react-native/src/icons/Sun';
 import { XCircleIcon } from 'phosphor-react-native/src/icons/XCircle';
 import { View, type ColorValue } from 'react-native';
 
-/**
- * The app's icons, from Phosphor (MIT, spec #57), named by what they mean rather than what they
- * draw, so a screen says "water" and the drawing can change here. The Web view's `web/src/icons.tsx`
- * keeps the same mapping.
- */
+// Keep in step with the Web view's `web/src/icons.tsx`.
 const ICONS = {
   water: DropIcon,
   fertilize: FlaskIcon,
@@ -62,13 +58,8 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
-/** Care Events draw filled, in their hue: the one place colour carries meaning. */
 const FILLED = new Set<IconName>(['water', 'fertilize', 'repot', 'note', 'notDry']);
 
-/**
- * An icon beside its own words, so VoiceOver skips it: an icon-only control labels its Pressable
- * instead.
- */
 export function Icon({
   name,
   size,
@@ -83,7 +74,7 @@ export function Icon({
   const Drawn = ICONS[name];
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {/* react-native-svg takes iOS's dynamic colours, which Phosphor's string type doesn't say. */}
+      {/* react-native-svg takes iOS's dynamic colours; Phosphor's type doesn't say so. */}
       <Drawn
         size={size}
         color={color as string}

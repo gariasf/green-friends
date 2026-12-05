@@ -13,7 +13,6 @@ import { createPlant, updatePlant } from './plants';
 import { updateSettings } from './settings';
 import { seedSpecies } from './species';
 
-// The rules below check what the cast takes on trust.
 const guides = bundled as unknown as CareGuides;
 
 describe('the bundled care-guides.json (ADR-0008)', () => {
@@ -205,7 +204,6 @@ describe('causeFact', () => {
     const plant = createPlant(db, { speciesId: MONSTERA }, noon(2026, 9, 1));
     logCareEvent(db, { plantId: plant.id, type: 'water', occurredOn: '2026-09-16' });
 
-    // With today's Season, which says whether a Dormant interval applies at all.
     const season = { season: 'growing', startsOn: '2026-03-01' };
     expect(causeFact(db, plant.id, 'watering', '2026-09-22')).toEqual({
       kind: 'watering',

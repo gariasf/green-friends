@@ -14,11 +14,7 @@ import { colors, font, headerFonts, navigationTheme } from '@/src/ui/theme';
 import { useDigests } from '@/src/ui/useDigests';
 import { useSync } from '@/src/ui/useSync';
 
-// Boot. src/core mints row ids with the standard crypto.randomUUID() so it stays portable
-// (ADR-0001); Hermes has no WebCrypto, so it gets Expo's native generator here. Then bring the
-// on-device schema to the current version and the Species catalog to the bundled dataset, before
-// any screen renders.
-// ponytail: randomUUID only; add getRandomValues (expo-crypto) if a dependency ever needs WebCrypto.
+// ponytail: randomUUID only; add getRandomValues (expo-crypto) if a dependency needs WebCrypto.
 globalThis.crypto ??= {} as Crypto;
 globalThis.crypto.randomUUID ??= uuid.v4 as Crypto['randomUUID'];
 function boot(): Error | null {
@@ -33,11 +29,7 @@ function boot(): Error | null {
 
 const failureAtLaunch = boot();
 
-/**
- * A native bottom sheet as tall as what it holds, with a grabber, for logging care and editing a
- * Care Event. Opaque, on the warm raised surface: the iOS 26 glass default turns dark over the
- * dimmed screen.
- */
+// Opaque: iOS 26's glass default turns dark over the dimmed screen.
 const SHEET = {
   presentation: 'formSheet',
   sheetAllowedDetents: 'fitToContents',
@@ -46,11 +38,6 @@ const SHEET = {
   contentStyle: { backgroundColor: colors.sheet },
 } as const;
 
-/**
- * A form in a modal, New plant and Edit plant (spec #92): Cancel is iOS's own bar button, so it
- * takes iOS 26's glass and padding, in ink like the back chevrons; the form's `useConfirmDiscard`
- * asks first when it has changes. The form adds its confirm (`confirmItem`, src/ui/Form.tsx).
- */
 const MODAL_FORM: NativeStackNavigationOptions = {
   presentation: 'modal',
   unstable_headerLeftItems: () => [
@@ -63,18 +50,12 @@ const MODAL_FORM: NativeStackNavigationOptions = {
   ],
 };
 
-/** Each tab's title, as the tabs' layout labels it, by its route. */
 const TAB_TITLES: Record<string, string> = {
   '(today)': 'Today',
   garden: 'Garden',
   settings: 'Settings',
 };
 
-/**
- * The tabs, and above them what covers the tab bar: a Plant screen, its sheets, Edit plant,
- * Archived and New plant. Back buttons are chevrons only. Long-pressed, one lists the screens
- * beneath by title, where the tabs go by the tab showing rather than "(tabs)".
- */
 export default function RootLayout() {
   const [failure, setFailure] = useState(failureAtLaunch);
   if (failure) {
@@ -95,8 +76,7 @@ function Screens() {
   useDigests();
   useSync();
   useFindMissingFocus();
-  // React Native never measures text again when the text size changes under a running app, so
-  // cards keep the heights of the old size; drawing every screen anew at the new size fixes it.
+  // Keyed by fontScale: React Native doesn't measure text again when the text size changes.
   const { fontScale } = useWindowDimensions();
   return (
     <ThemeProvider value={navigationTheme(useColorScheme())}>
@@ -109,7 +89,6 @@ function Screens() {
           title: '',
           contentStyle: { backgroundColor: colors.background },
           headerBackButtonDisplayMode: 'minimal',
-          // Pushed screens' bars on the ground, without iOS's hairline under them (spec #84).
           headerStyle: { backgroundColor: colors.background },
           headerShadowVisible: false,
         }}
@@ -123,7 +102,6 @@ function Screens() {
         />
         <Stack.Screen name="plants/new" options={{ ...MODAL_FORM, title: 'New plant' }} />
         <Stack.Screen name="plants/[id]/edit" options={MODAL_FORM} />
-        {/* The plant's photo leads the screen and its name follows, so the header has no title. */}
         <Stack.Screen name="plants/[id]/index" options={{ title: '' }} />
         <Stack.Screen name="plants/[id]/log" options={SHEET} />
         <Stack.Screen name="care-events/[id]" options={SHEET} />

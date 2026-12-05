@@ -16,30 +16,18 @@ import { focusColumns, livePhotoJoin, toFocus, type Focus } from './photos';
 import { getSettings, type Settings } from './settings';
 import { getSpecies } from './species';
 
-/**
- * The care engine (spec #8): what is Due, Overdue, Paused and which plants Need Attention, derived
- * on every call from the Care Log, the effective schedules and the Season settings. Nothing is
- * stored, so season flips, schedule edits and backdated events self-correct.
- */
-
 export type CareStatus =
-  /** No effective schedule for this care type: never Due (CONTEXT.md, Care Schedule). */
   | { state: 'unscheduled' }
-  /** Dormant season with no Dormant interval (CONTEXT.md, Paused); `until` is the first Growing day. */
   | { state: 'paused'; until: string }
   | { state: 'upcoming'; dueOn: string }
-  /** Due today when daysOverdue is 0, Overdue past that; persists until logged. */
   | { state: 'due'; dueOn: string; daysOverdue: number };
 
 export type PlantCare = {
   id: string;
   displayName: string;
   scientificName: string | null;
-  /** The Species' pet toxicity; null without a Species the catalog knows. */
   toxicToPets: boolean | null;
-  /** The live photo's filename (src/core/photos.ts); null when the plant has none. */
   photo: string | null;
-  /** The live photo's Focal point; null for none, or no photo. */
   focus: Focus | null;
   care: Record<CareType, CareStatus>;
 };
@@ -47,23 +35,13 @@ export type PlantCare = {
 type SeasonMonths = Pick<Settings, 'growingStartMonth' | 'growingEndMonth'>;
 
 export type SeasonOn =
-  /** startsOn is null when the Growing season runs all year and so never started. */
   | { season: 'growing'; startsOn: string | null }
   | { season: 'dormant'; startsOn: string; resumesOn: string };
 
-/**
- * Every live, non-Archived plant with the status of each care type on `today` (a local calendar
- * day), plants with the most Overdue care first, then by Display Name.
- */
 export function evaluateCare(db: Db, today: string = localDay(new Date())): PlantCare[] {
   return forecastCare(db)(today);
 }
 
-/**
- * evaluateCare for any day, from one read of the database: every plant in care as it will be on
- * that day if nothing is logged or changed before then. The Daily Digest planner asks it day after
- * day.
- */
 export function forecastCare(db: Db): (day: string) => PlantCare[] {
   const settings = getSettings(db);
   const lastDone = new Map<string, string>();
@@ -90,7 +68,6 @@ export function forecastCare(db: Db): (day: string) => PlantCare[] {
     .all()
     .map(({ plant, species, displayName, photo, focus }) => {
       const schedule = effectiveSchedule(plant, species);
-      // A care type never logged anchors to the local day of creation (ADR-0005).
       const anchor = localDay(new Date(plant.createdAt));
       const dueDays = {} as Record<CareType, DueBySeason>;
       const checked = lastDone.get(`${plant.id}/soilCheck`);
@@ -111,14 +88,12 @@ export function forecastCare(db: Db): (day: string) => PlantCare[] {
         restsInSummer: species?.restsInSummer ?? false,
       };
     })
-    // By Display Name once, so that each day only ranks by Overdue.
     .sort((a, b) => a.plant.displayName.localeCompare(b.plant.displayName));
 
   return (day) => {
     if (!isCalendarDay(day)) throw new Error(`Not a calendar day: ${day}`);
     const season = seasonOn(day, settings, false);
     const summerRest = seasonOn(day, settings, true);
-    // Most Overdue first; the sort is stable, so equals keep their Display Name order.
     return inCare
       .map(({ plant, dueDays, restsInSummer }) => {
         const care = {} as Record<CareType, CareStatus>;
@@ -133,15 +108,12 @@ export function forecastCare(db: Db): (day: string) => PlantCare[] {
   };
 }
 
-/** Plants that Need Attention (CONTEXT.md): at least one care type Due or Overdue on `today`. */
 export function listNeedsAttention(db: Db, today: string = localDay(new Date())): PlantCare[] {
   return evaluateCare(db, today).filter(needsAttention);
 }
 
-/** A care type Due on the evaluated day; Overdue when daysOverdue is above 0. */
 export type DueCare = { type: CareType; dueOn: string; daysOverdue: number };
 
-/** An evaluated plant's Due care types, in care-type order. */
 export function dueCare(plant: PlantCare): DueCare[] {
   return CARE_TYPES.flatMap((type) => {
     const status = plant.care[type];
@@ -151,17 +123,8 @@ export function dueCare(plant: PlantCare): DueCare[] {
   });
 }
 
-/**
- * The care type that comes next for a plant, and in how many days: 0 when Due today, below 0 when
- * Overdue. A `paused` care type comes no sooner than its Growing season, `days` away.
- */
 export type NextCare = { type: CareType; days: number; paused: boolean };
 
-/**
- * The care type an evaluated plant comes Due for soonest, counted from `today`, the day it was
- * evaluated for; a Paused one on the first Growing day, so it comes next only when nothing else
- * comes Due before then. Ties go by care-type order. Null with no schedule for any care type.
- */
 export function nextCare(plant: PlantCare, today: string): NextCare | null {
   const coming = CARE_TYPES.flatMap((type) => {
     const status = plant.care[type];
@@ -179,20 +142,14 @@ export function nextCare(plant: PlantCare, today: string): NextCare | null {
   return { type, days: daysBetween(today, on), paused };
 }
 
-/** Whether an evaluated plant Needs Attention (CONTEXT.md): at least one care type Due or Overdue. */
 export function needsAttention(plant: PlantCare): boolean {
   return dueCare(plant).length > 0;
 }
 
-/** Days Overdue of the plant's most Overdue care type; -1 when nothing is Due. */
 function worstOverdue(plant: PlantCare): number {
   return Math.max(-1, ...dueCare(plant).map((due) => due.daysOverdue));
 }
 
-/**
- * Effective Care Schedule per care type (ADR-0003): the Override where its Growing (or repotting)
- * interval is set, else the Species default, else none.
- */
 export function effectiveSchedule(plant: CareSchedule, species: CareSchedule | null): CareSchedule {
   const fallback = species ?? NO_SCHEDULE;
   const source = (type: CareType) => (hasOverride(plant, type) ? plant : fallback);
@@ -207,14 +164,6 @@ export function effectiveSchedule(plant: CareSchedule, species: CareSchedule | n
   };
 }
 
-/**
- * When a care type comes Due by Season, from its last Care Event (or the creation anchor) and its
- * effective schedule, before the clamp to the Season's first day: repotting on one day, watering
- * and fertilizing on one day per Season, a null Dormant day meaning Paused; null for no schedule.
- * All of due-ness that does not depend on the day evaluated, so a forecast works it out once.
- * Watering also waits for its `checked` day, the last Soil check's, plus checkedFor that Season's
- * interval (ADR-0011); a check before the last watering never wins, as checkedFor is never more.
- */
 type DueBySeason =
   | { seasonal: false; on: string }
   | { seasonal: true; growing: string; dormant: string | null }
@@ -246,18 +195,9 @@ function dueBySeason(
   };
 }
 
-/**
- * How many days after a Soil check watering comes Due again: a quarter of the Season's interval,
- * rounded up, so 2 for a week, 4 for a fortnight and 8 for a month (ADR-0011).
- */
 // ponytail: a quarter is a guess made without data; tune it after real use.
 const checkedFor = (days: number) => Math.ceil(days / 4);
 
-/**
- * Due (CONTEXT.md): next due is the last matching Care Event (or the creation anchor) plus the
- * interval for today's Season, never earlier than the first day of that Season; repotting runs on
- * months with no seasonal variant and so is never clamped.
- */
 function statusOn(due: DueBySeason, today: string, season: SeasonOn): CareStatus {
   if (due === null) return { state: 'unscheduled' };
   let dueOn: string;
@@ -276,17 +216,11 @@ function statusOn(due: DueBySeason, today: string, season: SeasonOn): CareStatus
   return { state: 'due', dueOn, daysOverdue: daysBetween(dueOn, today) };
 }
 
-/** The Season a plant is in on `day`, by the garden's Settings and its Species (seasonOn). */
 export function plantSeasonOn(db: Db, speciesId: string | null, day: string): SeasonOn {
   const restsInSummer = speciesId ? (getSpecies(db, speciesId)?.restsInSummer ?? false) : false;
   return seasonOn(day, getSettings(db), restsInSummer);
 }
 
-/**
- * The Season (CONTEXT.md) `day` falls in and when it started, from the growing-month range; for a
- * Species that rests in summer, from the range the other way round (ADR-0009), unless it is all
- * year.
- */
 export function seasonOn(day: string, garden: SeasonMonths, restsInSummer: boolean): SeasonOn {
   const allYear = isGrowingMonth(monthAfter(garden.growingEndMonth), garden);
   const months =
@@ -310,7 +244,6 @@ export function seasonOn(day: string, garden: SeasonMonths, restsInSummer: boole
   };
 }
 
-/** Growing runs from the start month through the end month inclusive, wrapping past December; equal months mean all year. */
 function isGrowingMonth(
   month: number,
   { growingStartMonth: start, growingEndMonth: end }: SeasonMonths,
