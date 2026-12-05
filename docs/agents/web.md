@@ -14,7 +14,7 @@
 
 ## The landing page
 
-`web/index.html` is the public landing page at `/`, built by Vite as the second input in `vite.config.ts`, beside `app/index.html`. It's static HTML with no JavaScript but the redirect above and `contact.js`, and `web/src/landing.css`, which bundles the same Nunito Sans and Young Serif as the Web view and repeats `src/ui/theme.ts`'s colours.
+`web/index.html` is the public landing page at `/`, built by Vite as the second input in `vite.config.ts`, beside `app/index.html`. It's static HTML with no JavaScript but `old-links.js` and `contact.js`, both files in `web/public/`, since no page may carry a script of its own (see Headers), and `web/src/landing.css`, which bundles the same Nunito Sans and Young Serif as the Web view and repeats `src/ui/theme.ts`'s colours.
 
 - **Its words** repeat the App Store listing's claims: 458 Species, the Daily Digest, Care Guides and Symptoms, and no account, ads or tracking. It never mentions Sync, the Web view or Identify, which the App Store build doesn't have (ADR-0012). Change it when the listing or the catalog's count changes, and before a release that sends anything off the phone (ADR-0013).
 - **Its images** live in `web/public/`: the App Store screenshots as WebP in `screens/` (600 and 800 px wide, `srcset`), `og.png` (1200 × 630, the social card), `favicon.svg` (`assets/icon.svg` on a rounded ground), `apple-touch-icon.png`, `icon-512.png` and Apple's own `app-store-badge.svg`, unaltered as Apple's badge rules require.
@@ -37,7 +37,15 @@ It lives at `https://your-green-friends.com/app/`: static assets on a Worker (`w
 - **The workers.dev address stays on** (`workers_dev = true`): `https://green-friends.gariasf.workers.dev` serves the same files. Build 1.0.0 (2)'s About link and every Pairing link made before the move point there.
 - **Why workers.dev at all:** spec #35 planned `*.pages.dev`, but Cloudflare now backs a new Pages project with Workers static assets on the account's `workers.dev` subdomain.
 
-The origin is the relay's `ALLOWED_ORIGIN` and the base of the phone's Pairing link (`WEB_VIEW`, `src/ui/useSync.ts`). A Pairing link still points at `/#k=…`, as every one made before the Web view moved to `/app/` does: the landing page's inline script sends a fragment that starts `#k=` or `#/` on to `/app/`, on load and on `hashchange`, so it must stay. A browser paired before the move that opens `/` with no fragment now gets the landing page; `/app/` finds its kept key. Change all three together, then deploy the relay. A browser paired at the old origin has to open a new Pairing link: the key is kept per origin, and the relay answers only one.
+The origin is the relay's `ALLOWED_ORIGIN` and the base of the phone's Pairing link (`WEB_VIEW`, `src/ui/useSync.ts`). A Pairing link still points at `/#k=…`, as every one made before the Web view moved to `/app/` does: the landing page's `old-links.js` sends a fragment that starts `#k=` or `#/` on to `/app/`, on load and on `hashchange`, so it must stay. A browser paired before the move that opens `/` with no fragment now gets the landing page; `/app/` finds its kept key. Change all three together, then deploy the relay. A browser paired at the old origin has to open a new Pairing link: the key is kept per origin, and the relay answers only one.
+
+## Headers
+
+`web/public/_headers` sets what the Worker answers with, for every page:
+
+- **Content-Security-Policy:** scripts, styles and fonts from this origin only (plus `'wasm-unsafe-eval'` for sql.js), images from it, `blob:` (the Garden's photos) and `data:` (the landing page's check mark), requests to it and the relay, and no framing. So no page carries an inline script or a `style` attribute in its HTML, and a new origin to load from goes in this file first. `web/src/headers.test.ts` fails if the relay named here isn't `RELAY_URL`, or if a page gains an inline script.
+- **`/assets/*`** is immutable for a year: Vite names those files by their content. Everything else is checked on each visit.
+- `wrangler dev` applies the file, the Vite dev server doesn't.
 
 The same origin serves the App Store's privacy policy (`/privacy`) and support page (`/support`), spec #106.
 - **The files:** plain HTML in `web/public/` with `pages.css`, copied into `dist/` as they are.
