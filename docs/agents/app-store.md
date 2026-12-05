@@ -8,7 +8,7 @@ Each step ends where its check passes.
 
 1. **Version.** Raise `ios.buildNumber` in `app.json` for every upload, since App Store Connect refuses a number it has seen. Raise `version` too for a new release.
 2. **Prebuild.** `CI=1 npx expo prebuild --platform ios` whenever native config changed (`app.json`, plugins, a native dependency); it installs the pods too. Done when `ios/GreenFriends/Info.plist` shows the new `CFBundleVersion`.
-3. **Checks.** `npx expo install --check`, then the test, lint and typecheck commands, all passing.
+3. **Checks.** `npx expo install --check`, then `npm run check`, both passing.
 4. **Archive**, with `.env.local` unread:
 
    ```bash

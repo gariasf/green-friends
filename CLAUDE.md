@@ -16,7 +16,7 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
 
 ### Expo / React Native
 
-Versioned-docs-first rules, commands, and house rules for the app code. See `docs/agents/expo.md`.
+Versioned-docs-first rules, commands, and house rules for the app code, and the way to its topic docs (screens, what goes online, data, native config). See `docs/agents/expo.md`.
 
 ### Relay
 
