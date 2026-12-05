@@ -28,7 +28,6 @@ export function useDigestProblem(): string | null {
   return useSyncExternalStore(subscribe, () => problem);
 }
 
-/** The phone's pending notifications, which hold the Daily Digests and nothing else. */
 const pending: PendingNotifications = {
   async replace(digests) {
     await Notifications.cancelAllScheduledNotificationsAsync();
@@ -36,7 +35,6 @@ const pending: PendingNotifications = {
     await Promise.all(digests.map(schedule));
     tell(null);
   },
-  // A file, as Sync's status is: the phone's own, gone with the app, and no database change.
   remembered() {
     try {
       return rememberedFile.exists ? JSON.parse(rememberedFile.textSync()) : undefined;
@@ -52,10 +50,6 @@ const pending: PendingNotifications = {
 
 const rememberedFile = new File(Paths.document, 'digest.json');
 
-/**
- * Whether iOS lets the app notify, asked the first time there is something to remind about: an
- * alert and its sound, never a badge.
- */
 async function allowed(): Promise<boolean> {
   const { granted, canAskAgain } = await Notifications.getPermissionsAsync();
   if (granted || !canAskAgain) return granted;
@@ -69,8 +63,7 @@ function schedule({ day, time, displayNames }: Digest): Promise<string> {
   return Notifications.scheduleNotificationAsync({
     identifier: `digest-${day}`,
     content: { title: plantsNeedYou(displayNames.length), body: namesLine(displayNames) },
-    // Calendar fields, not an instant: an instant already past is refused, while a day and time
-    // keep to the local clock wherever the phone is.
+    // Calendar fields, not an instant: iOS refuses an instant already past.
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.CALENDAR,
       year,
@@ -84,10 +77,7 @@ function schedule({ day, time, displayNames }: Digest): Promise<string> {
 
 let lastReplan = Promise.resolve();
 
-/**
- * Plans the digests again once the last replan is done, so an older plan never lands on a newer
- * one.
- */
+// Behind the last replan, so an older plan never lands on a newer one.
 function replan(): void {
   lastReplan = lastReplan
     .then(() => scheduleDigests(db, pending))
@@ -98,10 +88,6 @@ function replan(): void {
     );
 }
 
-/**
- * Keeps the pending Daily Digests a projection of the database (ADR-0001): planned at launch,
- * after every burst of writes, back in the foreground and at midnight, where the day turns.
- */
 export function useDigests(): void {
   useAfterWritesOrForeground(replan);
   useEffect(replan, []);

@@ -47,10 +47,8 @@ describe('species catalog', () => {
     expect(seedSpecies(db, bundled)).toBe(true);
 
     const catalog = listSpecies(db);
-    // Ticket #53 grows the catalog to about 460, with herbs and balcony plants.
     expect(catalog.length).toBeGreaterThanOrEqual(450);
     expect(catalog).toContainEqual(monstera(7));
-    // Pet toxicity is true, false, or null where no reference settles it (#53).
     expect(new Set(catalog.map((s) => s.toxicToPets))).toEqual(new Set([true, false, null]));
     expect(getSpeciesDatasetVersion(db)).toBe(bundled.version);
   });
@@ -102,7 +100,6 @@ describe('species catalog', () => {
 
 describe('searching the catalog', () => {
   const colloquialNames = (found: Species[]) => found.map((s) => s.colloquialName);
-  /** A catalog of Pothos-like Species under these names, `[colloquial, scientific]`. */
   const catalogOf = (...names: [string, string][]) => {
     const db = openTestDb();
     seedSpecies(db, {
@@ -184,7 +181,6 @@ describe('searching the catalog', () => {
     expect(search('citrus microcarpa')).toEqual(['Calamondin']);
     expect(search('citrus limon')).toEqual(['Lemon tree']);
     expect(search('birds nest')).toEqual(["Bird's nest fern"]);
-    // iOS's keyboard types a curly apostrophe.
     expect(search('bird\u2019s nest')).toEqual(["Bird's nest fern"]);
   });
 

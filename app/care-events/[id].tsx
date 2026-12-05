@@ -19,7 +19,6 @@ import {
 import { useSheetEntering } from '@/src/ui/motion';
 import { colors, font, space, text, TITLE2_MAX_SCALE } from '@/src/ui/theme';
 
-/** What deleting a Care Event changes, by its type: a Note changes no due date. */
 const DELETE_LINE = {
   water: 'Due dates then count from the rest of the log.',
   fertilize: 'Due dates then count from the rest of the log.',
@@ -28,12 +27,6 @@ const DELETE_LINE = {
   soilCheck: 'Due dates then count from the rest of the log.',
 };
 
-/**
- * One Care Event from the Care Log, to edit (its day, a Note's text, a repot's pot size and soil)
- * or delete, titled with the plant's name over its care type (spec #92). Due-ness re-derives from
- * whatever the Care Log then holds; the plant's Current Pot stays as it is (CONTEXT.md), which a
- * repot's fields say.
- */
 export default function CareEventSheet() {
   const { id } = useLocalSearchParams<'/care-events/[id]'>();
   const [event] = useState(() => getCareEvent(db, id));

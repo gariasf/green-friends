@@ -20,16 +20,10 @@ import {
 
 let others: OtherNames | undefined;
 
-/** The name index's other names (otherNames), folded once, when a picker first opens. */
 function indexNames(): OtherNames {
   return (others ??= otherNames(speciesIndex.names));
 }
 
-/**
- * A Species search, as New plant and Edit plant pick one: a search field, the matches best first
- * (searchSpecies, which falls back to the names a Species went by), and beneath them the way out,
- * `fallback`, which the empty result offers too.
- */
 export function SpeciesSearch({
   onPick,
   fallback,
@@ -42,7 +36,6 @@ export function SpeciesSearch({
   return (
     <>
       <Field
-        // The heading above labels it; a search field shows what to type.
         placeholder="Search by name, e.g. monstera"
         accessibilityLabel="Search species"
         value={query}
@@ -84,11 +77,6 @@ export function SpeciesSearch({
   );
 }
 
-/**
- * The Species picked (or its absence), with the action that changes it: under a Species' name its
- * scientific name, in italics as everywhere else, or else a line about the plant's schedule;
- * `actionLabel` names the action for VoiceOver ("Change species").
- */
 export function PickedSpecies({
   title,
   scientific,
@@ -104,7 +92,6 @@ export function PickedSpecies({
   actionLabel?: string;
   onAction: () => void;
 }) {
-  // Beside the action, the title breaks mid-word at accessibility text sizes, so there it stacks.
   const stacked = accessibilitySize(useWindowDimensions().fontScale);
   return (
     <View style={[styles.picked, stacked && styles.pickedStacked]}>
@@ -125,7 +112,6 @@ export function PickedSpecies({
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   scientific: { ...text.subheadline, ...font.italic },
-  // One line tall for a Species known by its scientific name; still a 44 pt target.
   match: { minHeight: 44, justifyContent: 'center', paddingVertical: space.s },
   picked: {
     flexDirection: 'row',

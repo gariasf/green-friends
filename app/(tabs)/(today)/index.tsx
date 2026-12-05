@@ -38,15 +38,6 @@ import {
   scientificBeneath,
 } from '@/src/ui/words';
 
-/**
- * Today (spec #8, prototype #6; spec #22): the day and how many plants need you, then one card per
- * plant that Needs Attention, most Overdue first, with a row per Due care type whose circle logs it
- * as done today in one tap; below, everything else in the garden with its next care. Tapping a
- * plant opens its Plant screen, and a card's ⋯ opens a menu of what else there is to do, Not dry
- * yet among it while watering is Due (spec #96). With no plant in care, as on a fresh install, it
- * offers to add one. Cards and rows fade in and out as care is logged or falls Due, and the rest
- * move into place.
- */
 export default function TodayScreen() {
   const [{ today, plants }, refresh] = usePlantCare();
   const undo = useUndoToast(refresh);
@@ -62,7 +53,6 @@ export default function TodayScreen() {
     );
   };
 
-  // A Soil check (ADR-0011): watering waits, and the toast says how long.
   const notDry = (plant: PlantCare) => {
     const event = logCareEvent(db, { plantId: plant.id, type: 'soilCheck' });
     tickHaptic();
@@ -79,8 +69,7 @@ export default function TodayScreen() {
     month: 'long',
   });
 
-  // The ScrollView comes first, so the large title collapses into the header as it scrolls and a
-  // tap on the tab scrolls back to the top.
+  // The ScrollView comes first: only then the large title collapses and the tab's tap scrolls up.
   return (
     <>
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
@@ -89,7 +78,6 @@ export default function TodayScreen() {
             ? `${date} · ${plantsNeedYou(needingAttention.length)}`
             : date}
         </Text>
-        {/* What is there when Today opens is simply there; only later changes animate. */}
         <LayoutAnimationConfig skipEntering>
           {needingAttention.map((plant, index) => (
             <CareCard
@@ -123,11 +111,6 @@ export default function TodayScreen() {
   );
 }
 
-/**
- * Every plant's care state today (evaluateCare) and the day it is for, evaluated again after
- * writes (due-ness derives from several tables, and useLiveQuery re-runs on one), on returning to
- * the foreground and at midnight, where the day turns.
- */
 function usePlantCare() {
   const [care, setCare] = useState(evaluateToday);
   const refresh = useCallback(() => setCare(evaluateToday()), []);
@@ -144,20 +127,16 @@ function openPlant(plant: PlantCare) {
   router.push({ pathname: '/plants/[id]', params: { id: plant.id } });
 }
 
-/** What a card's ⋯ offers besides the one-tap log; Not dry yet only while watering is Due. */
 const MORE = [
-  // The sheet's own words (spec #92); it opens on Today, a tap from any other day.
   { id: 'log', title: 'Log care…', image: 'calendar' },
   { id: 'notDry', title: CARE_COPY.soilCheck.label, image: 'drop.halffull' },
   { id: 'note', title: 'Add note', image: 'note.text' },
   { id: 'edit', title: 'Edit plant', image: 'pencil' },
 ] as const;
 
-/** Opens what was picked from a card's ⋯. */
 function openPicked({ id }: PlantCare, action: string) {
   switch (action) {
     case 'log':
-      // With no type, the log sheet opens on the first Due care type.
       return router.push({ pathname: '/plants/[id]/log', params: { id } });
     case 'note':
       return router.push({ pathname: '/plants/[id]/log', params: { id, type: 'note' } });
@@ -166,14 +145,6 @@ function openPicked({ id }: PlantCare, action: string) {
   }
 }
 
-/**
- * A plant that Needs Attention, as one surface: its photo and names, which open it, and ⋯; a row
- * per Due care type, whose circle ticks with a haptic and logs the care a beat later, as its row
- * folds away; and Log all while more than one is Due. With one Due care type it's all one row: the
- * care under the plant's name, then ⋯ and the circle (spec #84). Only the `hero`, the first and most
- * Overdue, is raised; the rest are outlined on the surface. While watering is Due, ⋯ offers Not dry
- * yet, `onNotDry`.
- */
 function CareCard({
   plant,
   onLog,
@@ -200,15 +171,12 @@ function CareCard({
     else tickHaptic();
     setTimeout(() => {
       onLog(plant, fresh);
-      // Undone, the rows come back unticked.
       setTicked((current) => current.filter((type) => !fresh.includes(type)));
     }, TICK_MS);
   };
 
   const surface = hero ? raised : styles.outlined;
-  // iOS's own menu, which opens on a tap. SwiftUI's Menu is the button VoiceOver reads, so the
-  // label goes on it; @expo/ui's MenuView drop-in can't pass it one. A bare glyph, quieter than the
-  // circle beside it (spec #84).
+  // VoiceOver reads SwiftUI's Menu as the button, so the label goes on it.
   const more = (
     <Host matchContents ignoreSafeArea="all">
       <Menu
@@ -364,12 +332,9 @@ function CareCard({
   );
 }
 
-/** The plants that need nothing today, each with its next care, in a strip. */
 function RestOfGarden({ plants, today }: { plants: PlantCare[]; today: string }) {
   const { layout } = useListMotion();
   const window = useWindowDimensions();
-  // Text grows by fontScale at every size, so a plant this much wider wraps its words as it does
-  // at the default size.
   const width = peekWidth(window.width - space.l, 92 * window.fontScale, space.m, plants.length);
   return (
     <Animated.View layout={layout}>
@@ -402,7 +367,6 @@ function RestOfGarden({ plants, today }: { plants: PlantCare[]; today: string })
                 {plant.displayName}
               </Text>
               {coming && !(coming.paused && coming.type === 'water') ? (
-                // The care type as its icon, as on the cards above, so when fits on one line.
                 <View style={styles.restNext}>
                   <CareSymbol type={coming.type} size={14} />
                   <Text style={text.footnote}>{nextCareWhen(coming)}</Text>
@@ -418,11 +382,6 @@ function RestOfGarden({ plants, today }: { plants: PlantCare[]; today: string })
   );
 }
 
-/**
- * The width of each plant in a strip with `room` to show them from its leading edge: at least
- * `least`, and where more follow than fit, as wide as lets the last one on screen show only half,
- * cut at the edge, so the strip plainly scrolls on (as the App Store's shelves do).
- */
 function peekWidth(room: number, least: number, gap: number, count: number): number {
   for (let shown = Math.floor((room + gap) / (least + gap)); shown > 0; shown--) {
     const width = (room - shown * gap) / (shown + 0.5);
@@ -458,7 +417,6 @@ const styles = StyleSheet.create({
   },
   folded: { flexDirection: 'row', alignItems: 'center', paddingRight: space.l },
   foldLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: 2 },
-  // Inset from the card's left edge, as iOS insets a divider.
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -483,7 +441,6 @@ const styles = StyleSheet.create({
     paddingRight: space.l,
     paddingVertical: space.m,
   },
-  // In line with the cards and the strip.
   restHeading: { marginTop: space.xxl, marginBottom: space.s, marginHorizontal: space.l },
   restStrip: { gap: space.m, paddingHorizontal: space.l, paddingVertical: space.s },
   restPlant: { gap: space.xs },

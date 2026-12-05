@@ -15,7 +15,6 @@ describe('logging care', () => {
     const db = gardenDb();
     const plant = createPlant(db, { speciesId: MONSTERA }, noon(2026, 9, 20));
 
-    // 23:30 UTC on the 21st is already the 22nd where the tests run (Pacific/Auckland).
     logCareEvent(db, { plantId: plant.id, type: 'water' }, new Date('2026-09-21T23:30:00.000Z'));
 
     expect(listCareEvents(db, plant.id)).toMatchObject([{ occurredOn: '2026-09-22' }]);
@@ -169,7 +168,6 @@ describe('logging care', () => {
 describe('editing care', () => {
   test('moving a Care Event to another day re-derives due-ness at once', () => {
     const db = gardenDb();
-    // Watered every 7 days: the watering logged on the 22nd is next Due on the 29th.
     const plant = createPlant(db, { speciesId: MONSTERA }, noon(2026, 9, 1));
     const watered = logCareEvent(db, { plantId: plant.id, type: 'water' }, NOON_SEP_22);
     expect(listNeedsAttention(db, '2026-09-27')).toEqual([]);
@@ -285,7 +283,6 @@ describe('editing care', () => {
 describe('deleting care', () => {
   test('deleting the Care Event just logged puts the plant back where it was', () => {
     const db = gardenDb();
-    // Watered every 7 days from its creation on Sep 1: Due Sep 8, 14 days Overdue on the 22nd.
     const plant = createPlant(db, { speciesId: MONSTERA }, noon(2026, 9, 1));
     const watered = logCareEvent(db, { plantId: plant.id, type: 'water' }, NOON_SEP_22);
     expect(listNeedsAttention(db, '2026-09-22')).toEqual([]);

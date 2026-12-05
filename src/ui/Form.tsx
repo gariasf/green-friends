@@ -44,10 +44,6 @@ import {
 
 const NUMBER_PADS: TextInputProps['keyboardType'][] = ['number-pad', 'decimal-pad', 'numeric'];
 
-/**
- * A text field with its label above it and, optionally, its unit after the value ("cm"). A number
- * pad has no return key and a multiline field's adds a line, so either gets a Done bar above it.
- */
 export function Field({
   label,
   suffix,
@@ -57,7 +53,6 @@ export function Field({
   const numberPad = NUMBER_PADS.includes(props.keyboardType) || !!props.multiline;
   return (
     <View style={styles.fieldBlock}>
-      {/* The input carries the label for VoiceOver. */}
       {label && (
         <Text accessibilityElementsHidden style={styles.label}>
           {label}
@@ -89,16 +84,6 @@ export function Field({
   );
 }
 
-/**
- * When care happened, as a local calendar day (ADR-0005), labelled above like a Field: Today and
- * Yesterday in one tap, and Earlier… for iOS's compact date picker, which always shows the day
- * chosen and never offers a future one. `optional` adds "Not sure", which picks null. The picker
- * waits behind Earlier… (spec #84), shown while the day is neither chip's: it writes its date in
- * the device region's format ("28 Sep 2026"), which the app's ("Sep 28") can't set. Earlier… picks
- * two days ago, the first day neither chip covers, so the chip, the picker and the day agree
- * (#90). At accessibility text sizes the picker goes under "Pick a day", which beside it broke
- * mid-word.
- */
 export function WhenPicker({
   label,
   ...props
@@ -133,11 +118,8 @@ export function WhenPicker({
         {picking && (
           <View style={[styles.pickerRow, stacked && styles.pickerStacked]}>
             <Text style={[styles.label, !stacked && styles.grow]}>Pick a day</Text>
-            {/* Sized by its SwiftUI content both ways (the community datetime-picker drop-in only
-                matches it vertically, and collapses in a row). A Host inside a row that wraps loses
-                its place (@expo/ui 57), so it sits beside what may wrap, never within it. Left to
-                SwiftUI's safe areas, its content rides up by the keyboard's inset while a sheet's
-                keyboard is up. */}
+            {/* A Host in a wrapping row loses its place (@expo/ui 57): beside it, never in it. */}
+            {/* Without ignoreSafeArea its content rides up by the keyboard's inset in a sheet. */}
             <Host matchContents ignoreSafeArea="all" seedColor={colors.tint}>
               <DatePicker
                 selection={localNoon(props.value ?? today)}
@@ -153,13 +135,9 @@ export function WhenPicker({
   );
 }
 
-/** The Earlier… chip's value: no day of its own, it shows the picker. */
 const EARLIER = 'earlier';
 
-/**
- * iOS's segmented control, picking one of `options` by index with a selection haptic. At its
- * extra-large size, 47 pt tall: the regular one is 31 pt, short of a 44 pt target (ticket #30).
- */
+// Extra-large, 47 pt tall: the regular control is 31 pt, short of a 44 pt target.
 export function Segmented({
   options,
   selected,
@@ -190,11 +168,6 @@ export function Segmented({
   );
 }
 
-/**
- * A sheet's content: as tall as it is (the sheet fits it), and past the tallest a sheet stands, at
- * the largest text sizes, it scrolls, clearing the keyboard as Edit plant does (#90). The sheet
- * starts below the status bar and its content ends above the home indicator.
- */
 export function SheetBody({ children }: { children: ReactNode }) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -211,11 +184,6 @@ export function SheetBody({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * Asks before a form with changes goes (#90): its ⓧ, Cancel or Back, or a swipe, which iOS then
- * holds back, ask `title` with Discard or Keep editing. Returns `leave`, which closes the form
- * without asking once its work is saved.
- */
 export function useConfirmDiscard(changed: boolean, title: string): () => void {
   const navigation = useNavigation();
   const saved = useRef(false);
@@ -232,11 +200,6 @@ export function useConfirmDiscard(changed: boolean, title: string): () => void {
   };
 }
 
-/**
- * A modal form's confirm, New plant's Add and Edit plant's Save (spec #92), as iOS's own prominent
- * bar button, filled in `colors.confirm` under iOS's white label, greyed by iOS while there's a
- * reason it can't, which VoiceOver hears as its hint.
- */
 export function confirmItem(
   label: string,
   onPress: () => void,
@@ -254,7 +217,6 @@ export function confirmItem(
   };
 }
 
-/** Closes a sheet: iOS's grey ⓧ, top right. */
 export function CloseButton() {
   return (
     <Pressable
@@ -270,10 +232,6 @@ export function CloseButton() {
   );
 }
 
-/**
- * The one filled button that completes a form; outlined while it can't yet (spec #92), so it never
- * reads as one more grey field.
- */
 export function PrimaryButton({
   label,
   disabled = false,
@@ -300,12 +258,6 @@ export function PrimaryButton({
   );
 }
 
-/**
- * A button that is only its label, in the tint, in red when it destroys something, or grey while
- * disabled; `accessibilityLabel` names it for VoiceOver where the label alone is ambiguous, and
- * `accessibilityHint` says what it does where that isn't obvious. In a `header`, it is a 44 pt
- * target by its own size, its text growing no larger than the header's title.
- */
 export function TextButton({
   label,
   destructive = false,
@@ -321,7 +273,6 @@ export function TextButton({
   destructive?: boolean;
   disabled?: boolean;
   header?: boolean;
-  /** The label's colour where the tint won't read, such as white over the Plant screen's photo. */
   color?: ColorValue;
   accessibilityLabel?: string;
   accessibilityHint?: string;
@@ -356,7 +307,6 @@ export function TextButton({
   );
 }
 
-/** Tells the user why a core mutation refused a form, in the core's own words; `then` runs once they have read it. */
 export function alertError(title: string, error: unknown, then?: () => void): void {
   Alert.alert(title, error instanceof Error ? error.message : String(error), [
     { text: 'OK', onPress: then },
@@ -404,7 +354,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth * 2,
     borderColor: colors.outline,
   },
-  // Centred for when it wraps, at the largest text sizes.
   buttonLabel: { ...text.headline, color: colors.onTint, textAlign: 'center' },
   buttonLabelDisabled: { color: colors.tertiaryLabel },
   textButton: { ...text.body, color: colors.tint },

@@ -10,13 +10,8 @@ import { setPlantPhoto } from './photos';
 import { NO_SCHEDULE, archivePlant, createPlant, deletePlant, updatePlant } from './plants';
 import { updateSettings } from './settings';
 
-/** 08:00 on Sep 24 where the tests run (Auckland, UTC+12): still Sep 23 in UTC. */
 const NOW = new Date(2026, 8, 24, 8);
 
-/**
- * Exports the Garden to a fake share sheet and opens the zip it was handed: export.json, parsed,
- * and every other file in it, as the text the fake photo store holds for a photo (its source).
- */
 async function exportGarden(db: Db, files = photoStore().files, now = NOW) {
   const shared: { name: string; zip: Uint8Array }[] = [];
   const sheet = { share: async (name: string, zip: Uint8Array) => void shared.push({ name, zip }) };
@@ -90,7 +85,6 @@ describe('Export', () => {
 
     const { json } = await exportGarden(db, store.files);
 
-    // Local noon in Auckland is midnight UTC.
     expect(json.plants).toEqual([
       {
         id: monty.id,
@@ -349,7 +343,6 @@ describe('Export', () => {
       'settings',
       'species_refs',
     ]);
-    // Pothos is in the catalog, but no plant refers to it.
     expect(json.species_refs).toMatchObject([{ id: MONSTERA }]);
   });
 
@@ -362,7 +355,6 @@ describe('Export', () => {
     const shared: string[] = [];
     const sheet = { share: async (name: string) => void shared.push(name) };
 
-    // An Export without the file would be refused by Import (ADR-0002).
     await expect(shareExport(db, store.files, sheet, '1.2.3', NOW)).rejects.toThrow(photo.filename);
 
     expect(shared).toEqual([]);

@@ -62,25 +62,14 @@ import { useUndoToast } from '@/src/ui/UndoToast';
 import { useAfterWritesOrForeground } from '@/src/ui/useAfterWrites';
 import { dayLabel, scientificBeneath, tileLine, tileValue, whoseSchedule } from '@/src/ui/words';
 
-/**
- * A plant's screen, where tapping a plant anywhere leads (spec #22, the prototype's variant B): its
- * photo, which a tap replaces, its camera saying so (#103), its names and pet toxicity; a tile per care type with when it's next
- * Due, when it was last done and, once Due, Done; its Care Log as a timeline; its Current Pot and
- * whose schedule it follows. Under the tiles, its Care group (spec #48): how to water, feed and place it
- * in today's Season, its Care Guide and the Symptoms. An Archived plant is out of care, so it has no
- * tiles or Care group and offers Unarchive instead.
- */
 export default function PlantScreen() {
   const { id } = useLocalSearchParams<'/plants/[id]'>();
   const plant = usePlant(id);
   const undo = useUndoToast();
   const { width, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // Whether the photo has scrolled up under the navigation bar.
   const [pastHero, setPastHero] = useState(false);
   const heroHeight = width * HERO_HEIGHT;
-  // The photo drifts as it scrolls up and stretches when pulled down, and the bar's ground fades
-  // in over the last of it.
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const offset = useScrollOffset(scroll);
   const reduced = useReducedMotion();
@@ -90,8 +79,6 @@ export default function PlantScreen() {
   const barStyle = useAnimatedStyle(() => ({
     opacity: interpolate(offset.value, [turn - 48, turn], [0, 1], 'clamp'),
   }));
-  // Once the photo has scrolled up under the bar, the bar takes the plant's name, as Apple
-  // Music's album pages do. Watched on the UI thread, so JavaScript hears only of the crossing.
   useAnimatedReaction(
     () => offset.value > turn,
     (past, before) => {
@@ -117,7 +104,6 @@ export default function PlantScreen() {
     tickHaptic();
     undo.offer(`${CARE_COPY[type].done} ${plant.displayName}`, [event.id]);
   };
-  // Over the photo, the bar's buttons are white; the tint once the photo has passed (spec #84).
   const onPhoto = !!uri && !pastHero;
 
   return (
@@ -125,10 +111,8 @@ export default function PlantScreen() {
       {photoPicker.framing}
       <Animated.ScrollView
         ref={scroll}
-        // With a photo, the photo starts at the screen's top edge, under a clear navigation bar.
         contentInsetAdjustmentBehavior={uri ? 'never' : 'automatic'}
-        // No scrollEventThrottle: Reanimated's default of 1 moves the photo every frame; 32 held
-        // its drift and stretch to 30 a second under 120 Hz scrolling.
+        // No scrollEventThrottle: at 32 the photo's drift ran at 30 fps under 120 Hz scrolling.
         contentContainerStyle={[styles.content, uri && { paddingBottom: insets.bottom }]}
       >
         <Stack.Screen
@@ -161,13 +145,11 @@ export default function PlantScreen() {
         {uri ? (
           <>
             <View style={{ height: heroHeight }}>
-              {/* The photo replaces itself on a tap too; VoiceOver hears the camera instead. */}
               <Pressable
                 accessible={false}
                 onPress={pickPhoto}
                 style={({ pressed }) => [StyleSheet.absoluteFill, pressed && pressedStyle.button]}
               >
-                {/* The outer view stretches when pulled down; the inner clips the photo's drift. */}
                 <Animated.View style={[StyleSheet.absoluteFill, stretchStyle]}>
                   <View style={[StyleSheet.absoluteFill, styles.clip]}>
                     <Animated.Image
@@ -178,8 +160,7 @@ export default function PlantScreen() {
                   </View>
                 </Animated.View>
               </Pressable>
-              {/* Over the photo but outside its button, so VoiceOver reads the name as the
-                  screen's header, apart from Replace photo. */}
+              {/* Outside the photo's button, so VoiceOver reads the name as the header. */}
               <View style={styles.scrim}>
                 <View style={styles.names}>
                   <Text accessibilityRole="header" style={[text.title1, styles.onPhoto]}>
@@ -205,8 +186,6 @@ export default function PlantScreen() {
             <View style={styles.underHero}>{badge}</View>
           </>
         ) : (
-          // A plant without a photo: its initial beside its names, which a tap turns into Add photo,
-          // as the camera on its corner says (#103).
           <View style={styles.compact}>
             <Pressable
               accessibilityRole="button"
@@ -230,7 +209,6 @@ export default function PlantScreen() {
         )}
 
         {plant.archivedAt !== null && (
-          // In a row, the line wraps into a tall column at accessibility text sizes, so there it stacks.
           <View style={[styles.banner, accessibilitySize(fontScale) && styles.bannerStacked]}>
             <Icon name="archive" size={18} color={colors.secondaryLabel} />
             <Text style={[text.subheadline, !accessibilitySize(fontScale) && styles.grow]}>
@@ -241,9 +219,8 @@ export default function PlantScreen() {
         )}
 
         {care && (
-          // Three abreast, words break mid-word at accessibility text sizes, so there they stack.
-          // ponytail: WhenPicker's font-scale threshold, not a measurement; measure the tiles' words
-          // with onLayout if a longer label ever breaks at a standard size.
+          // ponytail: WhenPicker's font-scale threshold, not a measurement; measure the tiles'
+          // words with onLayout if a longer label ever breaks at a standard size.
           <View style={[styles.tiles, accessibilitySize(fontScale) && styles.tilesStacked]}>
             {CARE_TYPES.map((type) => (
               <CareTile
@@ -267,15 +244,13 @@ export default function PlantScreen() {
           </Text>
           <TextButton label="Add note" onPress={() => openLog('note')} />
         </View>
-        {/* ponytail: renders every Care Event at once; make the screen a FlatList over the Care Log,
-          all above it its header, if one ever runs into the thousands. */}
+        {/* ponytail: renders every Care Event at once; a FlatList once a log runs to thousands. */}
         <View style={styles.timeline}>
           {events.length === 0 && (
             <EmptyState
               symbol="history"
               title="Nothing logged yet"
               line="What you log shows up here, newest first."
-              // An Archived plant takes Notes only, which Add note above adds.
               action={care ? { label: 'Log care', onPress: () => openLog() } : undefined}
             />
           )}
@@ -300,12 +275,6 @@ export default function PlantScreen() {
   );
 }
 
-/**
- * The plant as its screen shows it, read again after writes (it spans several tables), on
- * returning to the foreground and at midnight, where the day turns. Deleted from its Edit screen, the
- * plant is gone once Edit has closed, and this screen closes too, showing the plant as it was
- * rather than going blank.
- */
 function usePlant(id: string) {
   const [plant, setPlant] = useState(() => readPlant(id));
   useAfterWritesOrForeground(
@@ -318,7 +287,6 @@ function usePlant(id: string) {
   return plant;
 }
 
-/** Null once the plant is Deleted. Its care is as of `today`, the day it was read. */
 function readPlant(id: string) {
   // ponytail: reads the whole garden to find one plant; fine at dozens of plants, a core read of
   // one plant by id at hundreds.
@@ -333,7 +301,6 @@ function readPlant(id: string) {
     row,
     today,
     toxicToPets: row.speciesId ? (getSpecies(db, row.speciesId)?.toxicToPets ?? null) : null,
-    // Archived plants are out of care, so evaluateCare leaves them out.
     care: evaluateCare(db, today).find((candidate) => candidate.id === id)?.care ?? null,
     events: listCareEvents(db, id),
     guide: readCareGuide(db, id, today, guides),
@@ -351,12 +318,6 @@ function Toxicity({ toxic }: { toxic: boolean }) {
   );
 }
 
-/**
- * One care type at a glance: when it's next Due or how long it has been Overdue, saying which way
- * it counts, then the day it's next Due or, once Due, when it was last done (spec #84). A tap logs
- * it on a day of the user's choosing; once Due, the tile shows Today's circle, a tap logs it today
- * and a long-press picks the day.
- */
 function CareTile({
   type,
   status,
@@ -408,10 +369,6 @@ function CareTile({
   );
 }
 
-/**
- * A Care Event on the timeline, a dot in its hue (a Soil check's an outline, as nothing was poured);
- * a tap opens it to be edited or deleted.
- */
 function TimelineEntry({ event, today, last }: { event: CareEvent; today: string; last: boolean }) {
   const copy = CARE_COPY[event.type];
   const day = dayLabel(event.occurredOn, today);
@@ -450,7 +407,6 @@ const styles = StyleSheet.create({
   content: { paddingBottom: space.xxl },
   grow: { flex: 1 },
   clip: { overflow: 'hidden' },
-  // The hero's scrim, under the names at the photo's foot.
   scrim: {
     position: 'absolute',
     left: 0,
@@ -465,7 +421,6 @@ const styles = StyleSheet.create({
     experimental_backgroundImage: colors.scrim,
   },
   onPhoto: { color: colors.onPhoto },
-  // The camera over the photo: a 44 pt target around a smaller disc, level with the name's foot.
   photoButton: {
     width: 44,
     height: 44,
@@ -482,7 +437,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.onPhotoButton,
   },
-  // The camera on an initial's corner, ringed in the ground so it stands off the square.
   addPhoto: {
     position: 'absolute',
     right: -space.xs,
@@ -539,7 +493,6 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', gap: space.s, paddingHorizontal: space.l },
   tilesStacked: { flexDirection: 'column' },
   tile: { flex: 1, borderRadius: radius.surface, borderCurve: 'continuous' },
-  // Grows, so the whole of a tile shorter than its row's tallest is one target.
   tileBody: { flexGrow: 1, gap: space.xs, padding: space.m },
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   tileValue: { ...text.title2, ...font.bold },

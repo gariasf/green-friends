@@ -10,11 +10,6 @@ import { guides } from '@/src/ui/guides';
 import { space, text } from '@/src/ui/theme';
 import { causeFactLine, causesIntro, symptomNote } from '@/src/ui/words';
 
-/**
- * One Symptom (spec #48): its causes, those typical of the plant's Care Profile first, each with
- * what the Care Log says beside it, how to tell, what to do, and Log it as a Note. The order says
- * which is likelier; no card claims to be the cause.
- */
 export default function SymptomScreen() {
   const { id, symptom: symptomId } = useLocalSearchParams<'/plants/[id]/symptom/[symptom]'>();
   const [today] = useState(() => localDay(new Date()));

@@ -31,15 +31,8 @@ const sha256 = async (bytes: Uint8Array<ArrayBuffer>) =>
 
 const DELAY = 2000;
 
-/** 08:00 on Sep 24 where the tests run (Auckland, UTC+12). */
 const NOW = new Date(2026, 8, 24, 8);
 
-/**
- * A Sync over a fake relay, whose puts land in `puts` (the Snapshot unzipped, since the fake seal
- * hands over the Export as it is), fail as unreachable while `failing` is set, or answer the HTTP
- * status in `refusing`. The relay's Snapshots by day are
- * in `snapshots`, and every call to it, and every new key, in `calls`, in order.
- */
 function sync(status: Partial<SyncStatus> = {}, seal: SyncKeys['seal'] = async (zip) => zip) {
   const db = gardenDb();
   const puts: { gardenId: string; token: string; plants: unknown[] }[] = [];
@@ -49,7 +42,6 @@ function sync(status: Partial<SyncStatus> = {}, seal: SyncKeys['seal'] = async (
   const relay = {
     failing: false,
     refusing: undefined as number | undefined,
-    /** Runs while a put is on its way, once. */
     during: undefined as (() => void) | undefined,
     snapshots: new Map<string, Uint8Array>(),
     async put(gardenId: string, token: string, snapshot: Uint8Array) {
@@ -78,7 +70,6 @@ function sync(status: Partial<SyncStatus> = {}, seal: SyncKeys['seal'] = async (
       relay.snapshots.clear();
     },
   };
-  /** Makes a new key, as Reset sync does, and notes it in `calls`. */
   const newKey = () => {
     calls.push('new key');
     Object.assign(key, { gardenId: 'garden2', writeToken: 'token2' });
@@ -87,7 +78,6 @@ function sync(status: Partial<SyncStatus> = {}, seal: SyncKeys['seal'] = async (
     db,
     files: photoStore().files,
     relay,
-    // The fake seal sends the Export as it is, and so the fake open takes it back.
     keys: async () => ({ ...key, seal, open: async (snapshot) => snapshot }),
     appVersion: '1.2.3',
     status: { ...SYNC_OFF, ...status },
@@ -172,12 +162,10 @@ describe('Sync', () => {
     await jest.advanceTimersByTimeAsync(0);
     expect(puts).toHaveLength(0);
 
-    // Leaving the foreground right after a write: the upload doesn't wait out the delay.
     syncer.afterWrites();
     syncer.flush();
     await jest.advanceTimersByTimeAsync(0);
     expect(puts).toHaveLength(1);
-    // The waiting upload went out early; the delay brings no second one.
     await jest.advanceTimersByTimeAsync(DELAY);
     expect(puts).toHaveLength(1);
   });
@@ -235,7 +223,6 @@ describe('Sync', () => {
       problemKind: 'tooBig',
       unsynced: false,
     });
-    // It waits for a change: no try by itself, whose Snapshot would be as big.
     await jest.advanceTimersByTimeAsync(60 * 60_000);
     expect(puts).toHaveLength(0);
 
@@ -269,7 +256,6 @@ describe('Sync', () => {
     await jest.advanceTimersByTimeAsync(15 * 60_000);
     expect(puts).toHaveLength(1);
     expect(syncer.status()).toMatchObject({ problem: null, failingSince: null });
-    // Through: nothing more until the next change.
     await jest.advanceTimersByTimeAsync(60 * 60_000);
     expect(tries()).toBe(8);
   });
@@ -354,7 +340,6 @@ describe('Sync', () => {
 });
 
 describe('Restore from sync', () => {
-  /** A phone's Garden: a plant with a Care Event, and its Export. */
   function phone() {
     const db = gardenDb();
     const plant = createPlant(db, { speciesId: MONSTERA, nickname: 'Monty' }, NOW);

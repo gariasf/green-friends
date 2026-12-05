@@ -4,12 +4,6 @@ import { syncNeedsOwner } from '@/src/core/sync';
 import { colors, font } from '@/src/ui/theme';
 import { useSyncStatus } from '@/src/ui/useSync';
 
-/**
- * The app's three places as iOS's tab bar (spec #22), each tab a stack of its own. Its icons are
- * Phosphor's Sun, PottedPlant and Gear (spec #57) as template PNGs in `assets/tabs`, rendered at
- * 26 pt from `@phosphor-icons/core`, since the native tab bar takes SF Symbols or images only.
- * Settings takes a badge while Sync needs the owner (spec #99), in caution rather than iOS red.
- */
 export default function TabsLayout() {
   const syncNeedsYou = syncNeedsOwner(useSyncStatus(), new Date());
   return (
@@ -47,7 +41,7 @@ export default function TabsLayout() {
           }}
         />
         <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
-        {/* Only while needed: a Badge with words shows whatever its `hidden` says. */}
+        {/* A Badge with words shows whatever its `hidden` says: rendered only while needed. */}
         {syncNeedsYou && <NativeTabs.Trigger.Badge>!</NativeTabs.Trigger.Badge>}
       </NativeTabs.Trigger>
     </NativeTabs>

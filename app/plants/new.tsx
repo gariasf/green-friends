@@ -29,34 +29,24 @@ import { PickedSpecies, SpeciesSearch } from '@/src/ui/SpeciesPicker';
 import { colors, group, pressedStyle, space, text } from '@/src/ui/theme';
 import { useIdentify, type IdentifyState } from '@/src/ui/useIdentify';
 
-/** Care so far's questions, one per care type, each whole (spec #92). */
 const LAST_DONE_LABEL: Record<CareType, string> = {
   water: 'When did you last water it?',
   fertilize: 'When did you last fertilize it?',
   repot: 'When did you last repot it?',
 };
 
-/**
- * New plant: one scrolling sheet where the Species pick is the only required input (spec #8), with
- * Add in the header, always in reach, and at the top why it can't add yet (spec #22). Closing it
- * once anything is in asks first (#90).
- */
 export default function NewPlantScreen() {
   const [species, setSpecies] = useState<Species | null>(null);
-  /** Searching again after a pick, with the way back to it. */
   const [searching, setSearching] = useState(false);
   const [ownSchedule, setOwnSchedule] = useState(false);
   const [nickname, setNickname] = useState('');
   const [potSizeCm, setPotSizeCm] = useState('');
   const [soil, setSoil] = useState('');
-  /** The prepared photo and its Focal point, filed with the plant once it is added. */
   const staged = useStagedPhoto();
   const picked = staged.picked;
   const prepared = picked?.prepared ?? null;
   const identify = useIdentify();
-  // Without a Species, a plant's Overrides are its whole schedule (ADR-0003).
   const schedule = useCareSchedule(NO_SCHEDULE, null);
-  /** The day each care type was last done; unanswered ones count from the plant's creation. */
   const [lastDone, setLastDone] = useState<Partial<Record<CareType, string>>>({});
 
   const whyNot = potSizeProblem(potSizeCm) ?? whyNotYet(species, ownSchedule, nickname, schedule);
@@ -87,7 +77,7 @@ export default function NewPlantScreen() {
     try {
       if (picked) setPlantPhoto(db, photoFiles, plant.id, picked.prepared, picked.focus);
     } catch (error) {
-      // The plant is in: leave rather than offer to add it twice.
+      // The plant is in: leaving keeps it from being added twice.
       alertError('Plant added without its photo', error, leave);
       return;
     }
@@ -100,7 +90,6 @@ export default function NewPlantScreen() {
     setSearching(false);
     setOwnSchedule(false);
   };
-  // Suggestions belong to the photo they came from.
   const photoPicker = usePhotoPicker((next: Picked) => {
     identify.clear();
     staged.stage(next);
@@ -113,7 +102,6 @@ export default function NewPlantScreen() {
       automaticallyAdjustKeyboardInsets
     >
       <Stack.Screen
-        // Why it's dimmed goes to VoiceOver too, which doesn't read the form's first line as it changes.
         options={{ unstable_headerRightItems: () => [confirmItem('Add', save, whyNot)] }}
       />
       {whyNot && (
@@ -181,7 +169,6 @@ export default function NewPlantScreen() {
       )}
       <Field
         label="Nickname"
-        // Blank, the plant goes by its species' name (CONTEXT.md, Display Name), as in Edit plant.
         placeholder={species?.colloquialName ?? (ownSchedule ? 'Required' : 'Optional')}
         value={nickname}
         onChangeText={setNickname}
@@ -227,18 +214,9 @@ export default function NewPlantScreen() {
   );
 }
 
-/**
- * Whether New plant offers Identify from photo. Hidden for now at the owner's call (2026-09-27);
- * the relay route and the name index stay, so turning this back on is the whole change. Back on
- * means `HAS_APP_TOKEN` (src/ui/useSync.ts), never `true`: the App Store build can't reach the
- * relay (ADR-0012).
- */
+// Back on means `HAS_APP_TOKEN`, never `true`: the App Store build can't reach the relay.
 const IDENTIFY_SHOWN = false;
 
-/**
- * Identify from photo (ADR-0007): the row that sends the photo, only on its tap, and beneath it the
- * Suggestions, "Not in the catalog", or why it didn't work, inline.
- */
 function IdentifyFromPhoto({
   state,
   onIdentify,
@@ -310,10 +288,6 @@ function IdentifyFromPhoto({
   );
 }
 
-/**
- * Why the plant can't be added yet, or null once it can: without a Species it needs what the core
- * asks of one (validatePlant), a nickname and its own schedule for a care type at least.
- */
 function whyNotYet(
   species: Species | null,
   ownSchedule: boolean,

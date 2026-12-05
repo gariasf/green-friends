@@ -1,9 +1,5 @@
 import type { PhotoFiles } from '../core/photos';
 
-/**
- * A fake photo store for the core seam tests: which prepared JPEG was moved in under which
- * filename. A stored file reads back as the text of its source, and a written one as its bytes.
- */
 export function photoStore() {
   const stored = new Map<string, string>();
   const files: PhotoFiles = {

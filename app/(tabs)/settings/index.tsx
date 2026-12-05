@@ -60,21 +60,15 @@ import {
 } from '@/src/ui/useSync';
 import { sentence, syncedAgo } from '@/src/ui/words';
 
-// The Form on the app's warm ground, its rows on the surface, as the groups React Native draws.
 const FORM = [scrollContentBackground('hidden'), background(colors.background)];
 const ROWS = [listRowBackground(colors.surface)];
 
-/**
- * The months as the phone names them, for the season pickers. Each is named from its 15th: Hermes
- * reads a past year's local time at today's offset, and where a zone's offset has changed since,
- * the 1st at midnight is formatted as the last day of the month before.
- */
+// Named from the 15th: Hermes can format the 1st at midnight as the month before.
 const MONTHS = Array.from({ length: 12 }, (_, index) => ({
   label: new Date(2000, index, 15).toLocaleDateString(undefined, { month: 'long' }),
   value: index + 1,
 }));
 
-/** What the season pickers add up to, "Growing all year" or "Growing March – October, Dormant November – February", and how to change it. */
 function seasonSummary(start: number, end: number): string {
   if (start === end) {
     return 'Growing all year, so watering and fertilizing follow the Growing interval. Different months make a Dormant season.';
@@ -85,20 +79,14 @@ function seasonSummary(start: number, end: number): string {
 
 const APP_VERSION = Constants.expoConfig?.version ?? 'unknown';
 
-/** When the last Snapshot reached the relay, as Settings' Last synced row words it. */
 function syncedLabel(syncedAt: string | null, now: Date): string {
   return syncedAt === null ? 'Never' : sentence(syncedAgo(syncedAt, now));
 }
 
-/**
- * The iOS share sheet, offering an Export as a zip file in the cache folder; `presenting` runs as
- * the sheet comes up, once the zip is made.
- */
 function shareSheet(presenting: () => void): ShareSheet {
   return {
     async share(name, bytes) {
-      // One Export in the cache at a time: the last goes when the next is made, never while it may
-      // still be on its way somewhere.
+      // Deleted when the next is made: once the sheet closes it may still be on its way somewhere.
       const folder = new Directory(Paths.cache, 'export');
       if (folder.exists) folder.delete();
       folder.create();
@@ -110,11 +98,6 @@ function shareSheet(presenting: () => void): ShareSheet {
   };
 }
 
-/**
- * Settings as iOS Settings draws them: a SwiftUI Form, whose scrolling UIKit and
- * react-native-screens find as they find a ScrollView's, so the large title still collapses and a
- * tap on the tab still scrolls back up.
- */
 export default function SettingsScreen() {
   const [settings, setSettings] = useState<Settings>(() => getSettings(db));
   const [catalogVersion] = useState(() => getSpeciesDatasetVersion(db));
@@ -123,9 +106,6 @@ export default function SettingsScreen() {
   const digestProblem = useDigestProblem();
   const syncStatus = useSyncStatus();
   const link = syncStatus.on ? pairingLink() : null;
-  // Last synced is relative to now: read again every half minute while Sync is on, and at once
-  // back in the foreground rather than at the next tick. A sync newer than the last tick reads as
-  // Just now.
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     if (!syncStatus.on) return;
@@ -140,8 +120,6 @@ export default function SettingsScreen() {
     };
   }, [syncStatus.on]);
 
-  // The row shows the zip being made until the share sheet is up. A second tap until the sheet is
-  // dismissed would share another over the first.
   const [zipping, setZipping] = useState(false);
   const exporting = useRef(false);
   const exportGarden = async () => {
@@ -149,8 +127,7 @@ export default function SettingsScreen() {
     exporting.current = true;
     setZipping(true);
     try {
-      // The zip is made on the JS thread, which renders nothing until it is done: the spinner goes
-      // up first.
+      // The zip blocks the JS thread: the spinner has to render first.
       await new Promise((resolve) => setTimeout(resolve));
       await shareExport(
         db,
@@ -166,7 +143,6 @@ export default function SettingsScreen() {
     }
   };
 
-  // A second tap while the picker is up would present another.
   const importing = useRef(false);
   const importGarden = async () => {
     if (importing.current) return;
@@ -178,7 +154,6 @@ export default function SettingsScreen() {
       try {
         withScratchDb((scratch) => importExport(db, photoFiles, scratch, zip.bytesSync()));
       } finally {
-        // The picker's copy; the Export itself stays wherever the user keeps it.
         if (zip.exists) zip.delete();
       }
       setSettings(getSettings(db));
@@ -190,8 +165,6 @@ export default function SettingsScreen() {
     }
   };
 
-  // The row shows the days being fetched and the Snapshot restored; a second tap meanwhile does
-  // nothing.
   const [restoring, setRestoring] = useState(false);
   const restoreFromSync = async () => {
     if (restoring) return;
@@ -295,9 +268,7 @@ export default function SettingsScreen() {
           <DatePicker
             title="Time"
             displayedComponents={['hourAndMinute']}
-            // A time of day, not an instant: the picker keeps to UTC, where no offset applies. Set
-            // on a past day in local time, it showed an hour off where the zone's offset has since
-            // changed, as Hermes reads that day at today's offset and iOS at the day's own.
+            // A time of day, kept in UTC: local time on a past day can show an hour off.
             selection={new Date(`1970-01-01T${settings.digestTime}Z`)}
             onDateChange={(time) => save({ digestTime: time.toISOString().slice(11, 16) })}
             modifiers={[datePickerStyle('compact'), environment('timeZone', 'UTC')]}
@@ -310,7 +281,6 @@ export default function SettingsScreen() {
           )}
         </Section>
 
-        {/* Only a build carrying the app token syncs: the App Store build has no Sync (ADR-0012). */}
         {HAS_APP_TOKEN && (
           <Section
             modifiers={ROWS}
@@ -331,7 +301,7 @@ export default function SettingsScreen() {
               <>
                 <LabeledContent label="Last synced">
                   {syncStatus.syncing ? (
-                    // While an upload is on its way (spec #99); the spinner alone reads as "1".
+                    // The spinner alone reads as "1" to VoiceOver.
                     <HStack spacing={8}>
                       <ProgressView modifiers={[accessibilityHidden()]} />
                       <Text>Syncing…</Text>
@@ -341,7 +311,6 @@ export default function SettingsScreen() {
                   )}
                 </LabeledContent>
                 {syncStatus.problem !== null && (
-                  // Words only, in caution, as overdue care is (#34).
                   <Text modifiers={[foregroundStyle(colors.caution)]}>{syncStatus.problem}</Text>
                 )}
                 <Button
@@ -439,7 +408,7 @@ export default function SettingsScreen() {
           <LabeledContent label="Species catalog">
             <Text>{`Version ${catalogVersion}`}</Text>
           </LabeledContent>
-          {/* App Review asks for the privacy policy inside the app too (spec #106). */}
+          {/* App Review requires the privacy policy inside the app (spec #106). */}
           <Link label="Privacy policy" destination={`${WEB_VIEW}/privacy`} />
         </Section>
       </Form>
@@ -447,7 +416,6 @@ export default function SettingsScreen() {
   );
 }
 
-/** A Growing season month, picked from a menu. */
 function MonthPicker({
   label,
   value,

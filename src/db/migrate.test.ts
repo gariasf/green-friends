@@ -42,11 +42,8 @@ describe('migrate', () => {
     });
     db.insert(schema.plants)
       .values([
-        // Cyclamen, both set: swapped.
         row('cyclamen', 'Q150055', [14, 5]),
-        // Albuca watered in one Season only: untouched, fertilizing still swapped.
         row('albuca', 'Q11679534', [10, null]),
-        // A Monstera does not rest in summer.
         row('monstera', 'Q161077', [7, 14]),
         row('no-species', null, [7, 14]),
       ])
@@ -73,7 +70,6 @@ describe('migrate', () => {
       fertilizingGrowingDays: 21,
       fertilizingDormantDays: 60,
     });
-    // Stamped with the day the swap shipped, so an old Export turned around on Import ties with it.
     expect(byId.get('cyclamen')!.updatedAt).toBe('2026-09-27T00:00:00.000Z');
     for (const id of ['monstera', 'no-species']) {
       expect(byId.get(id)).toMatchObject({

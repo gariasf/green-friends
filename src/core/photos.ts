@@ -5,20 +5,10 @@ import type { Db } from '../db/types';
 
 export type Photo = typeof photos.$inferSelect;
 
-/**
- * A photo's Focal point (spec #67): where the plant is, x and y from its top-left, 0 to 1, with
- * the photo's width over its height, which framing it needs.
- */
 export type Focus = { x: number; y: number; aspect: number };
 
-/**
- * Where a photo sits in a frame of `frameAspect` (width over height) it covers, as CSS's
- * object-position fractions: the Focal point as near the frame's centre as the photo's edges
- * allow. Only one axis overflows a cover; the other, and a photo with no point, stays centred.
- */
 export function framePosition(focus: Focus | null, frameAspect: number): { x: number; y: number } {
   if (!focus) return { x: 0.5, y: 0.5 };
-  // The covering photo's length along the axis that overflows, in frame lengths.
   const wide = focus.aspect / frameAspect;
   const slide = (point: number, length: number) =>
     length <= 1 ? 0.5 : round(Math.min(1, Math.max(0, (point * length - 0.5) / (length - 1))));
@@ -43,39 +33,22 @@ export function coverFrame(
   };
 }
 
-/** To a ten-thousandth, so framing a point comes out as the point's own worked example. */
 function round(fraction: number): number {
   return Math.round(fraction * 10000) / 10000;
 }
 
-/** Joins a plant to its live photo, of which it has at most one. */
 export const livePhotoJoin = and(eq(photos.plantId, plants.id), isNull(photos.deletedAt));
 
-/**
- * The folder photo files live in, injected so the core stays plain TypeScript (ADR-0001): the app
- * hands in its documents directory, tests a fake. The core names the files and decides when they
- * come and go; the store only moves and reads them.
- */
 export type PhotoFiles = {
-  /** Moves the prepared JPEG at `source` into the folder as `filename`. */
   store(source: string, filename: string): void;
-  /** Writes `bytes` into the folder as `filename`, over any file of that name: an imported photo. */
   write(filename: string, bytes: Uint8Array): void;
-  /** The contents of `filename` in the folder; throws for a missing file. */
   read(filename: string): Uint8Array;
-  /** Removes `filename` from the folder; a missing file is no error. */
   remove(filename: string): void;
-  /** Removes every file from the folder, whatever names it. */
   removeAll(): void;
 };
 
-/**
- * A live photo's Focal point beside its filename, for a read joined through livePhotoJoin; null
- * for a photo without one (framed on its centre) or no photo at all.
- */
 export const focusColumns = { x: photos.focusX, y: photos.focusY, aspect: photos.aspect };
 
-/** A read's focusColumns as a Focus, or null where the photo has none. */
 export function toFocus(
   columns: {
     x: number | null;
@@ -87,12 +60,6 @@ export function toFocus(
   return { x: columns.x, y: columns.y, aspect: columns.aspect };
 }
 
-/**
- * Makes the prepared JPEG at `source` (resized and compressed by the caller) a live plant's one
- * photo, filed under the new row's UUID, framed on `focus` (none is its centre). The photo it
- * replaces is Deleted, its row kept as a tombstone so the deletion survives Export and Import
- * (ADR-0002), and its file removed.
- */
 export function setPlantPhoto(
   db: Db,
   files: PhotoFiles,
@@ -133,11 +100,6 @@ export function setPlantPhoto(
   return photo;
 }
 
-/**
- * Gives a live photo without a Focal point the one found for it (spec #67), once: a photo that
- * has one keeps it (no repositioning), and one replaced while its point was being found stays
- * a tombstone as it was.
- */
 export function setPhotoFocus(db: Db, photoId: string, focus: Focus, now: Date = new Date()): void {
   validateFocus(focus);
   db.update(photos)
@@ -146,10 +108,6 @@ export function setPhotoFocus(db: Db, photoId: string, focus: Focus, now: Date =
     .run();
 }
 
-/**
- * The live photos without a Focal point, for finding one: those from before Focal points, from
- * an Export made before them, or whose point Vision couldn't find when they were added.
- */
 export function photosWithoutFocus(db: Db): Pick<Photo, 'id' | 'filename'>[] {
   return db
     .select({ id: photos.id, filename: photos.filename })
@@ -159,10 +117,7 @@ export function photosWithoutFocus(db: Db): Pick<Photo, 'id' | 'filename'>[] {
     .all();
 }
 
-/**
- * Deletes a plant's live photo within the caller's transaction, its row kept as a tombstone.
- * Returns the filenames for removePhotoFiles once that transaction commits.
- */
+// The caller removes the returned files only once its transaction commits.
 export function deletePhotos(tx: Db, plantId: string, stamp: string): string[] {
   const live = and(eq(photos.plantId, plantId), isNull(photos.deletedAt));
   const filenames = tx.select({ filename: photos.filename }).from(photos).where(live).all();
@@ -170,7 +125,6 @@ export function deletePhotos(tx: Db, plantId: string, stamp: string): string[] {
   return filenames.map((row) => row.filename);
 }
 
-/** Removes the files of tombstoned photos; one the store cannot remove only takes space. */
 export function removePhotoFiles(files: PhotoFiles, filenames: string[]): void {
   for (const filename of filenames) {
     try {
@@ -181,12 +135,10 @@ export function removePhotoFiles(files: PhotoFiles, filenames: string[]): void {
   }
 }
 
-/** Every photo row, Deleted ones included as tombstones: the photos table an Export carries (ADR-0002). */
 export function listPhotoRows(db: Db): Photo[] {
   return db.select().from(photos).orderBy(photos.createdAt).all();
 }
 
-/** The filenames of every live photo. */
 export function livePhotoFiles(db: Db): Set<string> {
   const live = db
     .select({ filename: photos.filename })
@@ -195,11 +147,6 @@ export function livePhotoFiles(db: Db): Set<string> {
   return new Set(live.all().map((photo) => photo.filename));
 }
 
-/**
- * What every stored photo row satisfies: its file is named `<its id>.jpg`, as setPlantPhoto names
- * it. With a UUID for an id, that name is a bare one, inside the photo folder. Its Focal point is
- * whole or absent, on the photo, with a width over a height for its aspect.
- */
 export function validatePhoto(photo: Photo): void {
   if (photo.filename !== `${photo.id}.jpg`) {
     throw new Error(`A photo's file must be named <its id>.jpg, not ${photo.filename}`);
@@ -212,7 +159,6 @@ export function validatePhoto(photo: Photo): void {
   validateFocus({ x, y, aspect });
 }
 
-/** A Focal point on its photo, from 0 to 1 each way, with a width over a height for its aspect. */
 function validateFocus({ x, y, aspect }: Focus): void {
   const onIt = (at: unknown) => typeof at === 'number' && at >= 0 && at <= 1;
   if (!onIt(x) || !onIt(y)) {
@@ -223,12 +169,6 @@ function validateFocus({ x, y, aspect }: Focus): void {
   }
 }
 
-/**
- * At most one live photo per plant, within the caller's transaction: where an Import left a plant
- * more than one, each device having given it a new photo, the newest stays, as if it were taken
- * last, and the others are Deleted, their rows kept as tombstones and their files for the caller
- * to remove once the transaction commits (ADR-0002).
- */
 export function keepNewestPhotos(tx: Db, stamp: string): void {
   const live = tx
     .select()

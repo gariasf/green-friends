@@ -26,12 +26,6 @@ import {
   yourSchedule,
 } from '@/src/ui/words';
 
-/**
- * The phone's Care Guide (spec #48, the prototype's variant A): the Care group on the Plant screen,
- * the full Care Guide, and the rows and cards the Symptom screens show. The text is the bundled
- * `assets/care-guides.json` (ADR-0008, `src/ui/guides.ts`).
- */
-
 type Season = SeasonOn['season'];
 
 const WATER = CARE_COPY.water;
@@ -41,7 +35,6 @@ function openSymptoms(id: string) {
   router.push({ pathname: '/plants/[id]/symptoms', params: { id } });
 }
 
-/** A row of a group: an icon, a title and what follows it; a chevron when it opens something. */
 export function Row({
   symbol,
   tint,
@@ -57,15 +50,12 @@ export function Row({
   title: string;
   body?: string;
   children?: ReactNode;
-  /** What VoiceOver reads, where the title and body alone don't say it. */
   label?: string;
   onPress?: () => void;
   first?: boolean;
 }) {
   const content = (
     <>
-      {/* An icon that isn't a care type's filled one draws bold, so its ink matches theirs in the
-          same column (spec #84). */}
       <Icon
         name={symbol}
         size={20}
@@ -99,7 +89,6 @@ export function Row({
   );
 }
 
-/** Something wrong? ›, to the Symptoms. */
 function SomethingWrong({ id, first }: { id: string; first?: boolean }) {
   return (
     <Row
@@ -113,11 +102,6 @@ function SomethingWrong({ id, first }: { id: string; first?: boolean }) {
   );
 }
 
-/**
- * The shared light scale, dimmest first, with this profile's step filled in, and its step and
- * direct sun in words beneath: "Bright indirect light · Morning sun". VoiceOver reads `lightLabel` from
- * the row or card holding it.
- */
 function LightScale({ light }: { light: CareProfile['light'] }) {
   return (
     <View style={styles.scale}>
@@ -131,11 +115,6 @@ function LightScale({ light }: { light: CareProfile['light'] }) {
   );
 }
 
-/**
- * The Plant screen's Care group, between the tiles and the Care Log, headed with today's Season:
- * how to water, feed and place the plant now, then the full Care Guide and the Symptoms. Without a
- * profile, a nudge to set a Species, and the Symptoms.
- */
 export function CareGroup({
   id,
   guide,
@@ -204,16 +183,10 @@ function NoCareGuide() {
   );
 }
 
-/**
- * The full Care Guide: the profile and today's Season, then a Growing | Dormant switch opening on
- * today's, and a card each for watering, fertilizer, light and warmth, and soil, the first two
- * with the plant's real schedule; then its care notes, Something wrong? and its Fun fact.
- */
 export function GuideBody({ id, guide, today }: { id: string; guide: CareGuide; today: string }) {
   const [season, setSeason] = useState<Season>(guide.season.season);
   const { profile, schedule } = guide;
   const npk = npkNote(profile.fertilizer.type);
-  // A garden Growing all year has no Dormant season to switch to or schedule for (web #76).
   const allYear = isAllYear(guide.season);
   return (
     <View style={styles.body}>
@@ -280,7 +253,6 @@ export function GuideBody({ id, guide, today }: { id: string; guide: CareGuide; 
   );
 }
 
-/** A card on the background, outlined as a group (spec #84): an icon and a heading, then what it holds. */
 function Card({
   symbol,
   tint,
@@ -305,10 +277,6 @@ function Card({
   );
 }
 
-/**
- * One of a Symptom's causes: what the Care Log says beside it (`fact`, when it has one) in a quiet
- * box, how to tell, what to do, the pet warning where it has one, and Log it as a Note.
- */
 export function CauseCard({
   cause,
   fact,

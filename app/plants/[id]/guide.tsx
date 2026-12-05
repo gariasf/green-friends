@@ -8,7 +8,6 @@ import { db } from '@/src/db/client';
 import { GuideBody } from '@/src/ui/CareGuide';
 import { guides } from '@/src/ui/guides';
 
-/** A plant's full Care Guide (spec #48), opened from its Plant screen's Care group. */
 export default function GuideScreen() {
   const { id } = useLocalSearchParams<'/plants/[id]/guide'>();
   const [today] = useState(() => localDay(new Date()));

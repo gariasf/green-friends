@@ -37,36 +37,17 @@ import { photoFiles } from '@/src/ui/Photo';
 import { useAfterWrites } from '@/src/ui/useAfterWrites';
 import { dateLabel } from '@/src/ui/words';
 
-/**
- * The Web view (web/), whose origin the relay lets read. It also serves the privacy policy and the
- * support page, which About links to in every build (spec #106). Since 2026-10-16 it's the app's
- * own domain; the Worker's workers.dev address stays on for build 1.0.0 (2), which links there.
- */
+// relay/wrangler.toml and web/wrangler.toml repeat this origin.
 export const WEB_VIEW = 'https://your-green-friends.com';
 
-/**
- * Sync's key, in the keychain on this device only: never in an iCloud backup nor on a new phone,
- * which restores from a saved Pairing link instead (ADR-0006).
- */
 const KEY_ITEM = 'sync-key';
 const KEYCHAIN = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 
-/** The Pairing link as last made, until the key changes: read from the keychain once. */
 let link: string | null = null;
 
-/**
- * Sync's status beside the Garden, not in it: a file, so an Export never carries it and writing it
- * fires no database change, and gone with the app, so a reinstall starts with Sync off.
- */
+// A file, not a table: an Export must not carry it, and writing it must fire no database change.
 const statusFile = new File(Paths.document, 'sync.json');
 
-/**
- * The status as last kept, or Sync off. Off, too, where the status came back without the key: an
- * iCloud or new-phone restore brings Documents/ back but never the key, and Sync under a new key
- * would leave the saved Pairing link behind without a word. A file cut short reads as off as well,
- * and so does every status in a build without the app token (ADR-0012). An upload the app's end
- * cut off may not have landed, so it goes again.
- */
 function storedStatus(): SyncStatus {
   try {
     if (!HAS_APP_TOKEN || !statusFile.exists) return SYNC_OFF;
@@ -77,19 +58,16 @@ function storedStatus(): SyncStatus {
   }
 }
 
-/** The key, made the first time Sync needs one. */
 function syncKey(): Uint8Array {
   const stored = SecureStore.getItem(KEY_ITEM, KEYCHAIN);
   if (stored !== null) return fromBase64url(stored);
   return keepKey(newKey());
 }
 
-/** A new random key, 32 bytes as spec #35 has it. */
 function newKey(): Uint8Array {
   return getRandomBytes(32);
 }
 
-/** Keeps `key` as Sync's, in place of any before it. */
 function keepKey(key: Uint8Array): Uint8Array {
   SecureStore.setItem(KEY_ITEM, toBase64url(key), KEYCHAIN);
   link = null;
@@ -101,7 +79,6 @@ async function keys(): Promise<SyncKeys> {
     new Uint8Array(await digest(CryptoDigestAlgorithm.SHA256, bytes));
   const { gardenId, writeToken, encryptionKey } = await deriveSyncKeys(syncKey(), sha256);
   const aes = await AESEncryptionKey.import(encryptionKey);
-  // A fresh 12-byte iv each time, and CryptoKit's combined form is iv | ciphertext | tag.
   return {
     gardenId,
     writeToken,
@@ -110,24 +87,12 @@ async function keys(): Promise<SyncKeys> {
   };
 }
 
-/**
- * The relay's app token (docs/agents/relay.md): only a request carrying it can create a garden or
- * use Identify. `EXPO_PUBLIC_APP_TOKEN` in the git-ignored `.env.local`, inlined at bundle time.
- */
 export const APP_TOKEN = process.env.EXPO_PUBLIC_APP_TOKEN ?? '';
 
-/**
- * Whether this build reaches the relay at all. The App Store build never carries the app token
- * (ADR-0012, docs/agents/app-store.md), so it has no Sync and takes no Pairing link; the owner's
- * own builds carry it.
- */
 export const HAS_APP_TOKEN = APP_TOKEN !== '';
 
 const relay: SyncRelay = {
-  /**
-   * From a file, through iOS's background transfer, so an upload started as the app leaves the
-   * foreground still lands once iOS suspends it (spec #99).
-   */
+  // From a file through a background session: an upload started as the app leaves still lands.
   // ponytail: an app ended mid-upload leaves its file in Caches, which iOS purges in time.
   async put(gardenId, writeToken, snapshot) {
     const file = new File(Paths.cache, `snapshot-${Date.now()}.bin`);
@@ -161,7 +126,6 @@ const relay: SyncRelay = {
   },
 };
 
-/** A read from the relay; throws unless it answered with what was asked for. */
 async function read(path: string): Promise<Response> {
   const response = await fetch(`${RELAY_URL}${path}`);
   if (!response.ok) throw new Error(`The relay answered HTTP ${response.status}`);
@@ -170,7 +134,6 @@ async function read(path: string): Promise<Response> {
 
 const listeners = new Set<() => void>();
 
-/** The app's Sync, one for the whole app, as `db` is. */
 export const sync = createSync({
   db,
   files: photoFiles,
@@ -189,35 +152,28 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Sync's status, for Settings to show. */
 export function useSyncStatus(): SyncStatus {
   return useSyncExternalStore(subscribe, sync.status);
 }
 
-/** The Pairing link: the Web view, with the key after its `#`, which browsers never send. */
+// The key goes after `#`, which browsers never send.
 export function pairingLink(): string {
   return (link ??= `${WEB_VIEW}/#k=${toBase64url(syncKey())}`);
 }
 
-/** Reset sync: deletes every Snapshot on the relay, then makes a new key and uploads under it. */
 export function resetSync(): Promise<void> {
   return sync.reset(() => void keepKey(newKey()));
 }
 
-/** Imports the relay's Snapshot of `day`, as Import does an Export. */
 export function restoreSnapshot(day: string): Promise<void> {
   return sync.restore(day, withScratchDb);
 }
 
-/**
- * A relay day (UTC, as the relay dates its Snapshots) as a date ("Thu, Sep 24"): near midnight it
- * can be a day off the phone's own calendar, so never Today or Yesterday.
- */
+// A relay day is UTC, up to a day off the phone's calendar: never Today or Yesterday.
 export function snapshotLabel(day: string): string {
   return dateLabel(day, localDay(new Date()), 'short');
 }
 
-/** An alert asking `title`, resolving to whether `action` was chosen over Cancel. */
 function ask(title: string, message: string, action: string): Promise<boolean> {
   return new Promise((resolve) =>
     Alert.alert(title, message, [
@@ -227,13 +183,7 @@ function ask(title: string, message: string, action: string): Promise<boolean> {
   );
 }
 
-/**
- * A Pairing link opened on this phone (`greenfriends://pair#k=…`, from the Web view's Open in Green
- * Friends): Sync takes its key and turns on, offering an empty Garden the latest Snapshot. The
- * owner is asked first unless the phone already syncs under that key, since the Garden goes up
- * under the opened link from then on: any web page can open one, and whoever made the link could
- * read the Garden.
- */
+// Asked unless it syncs under that key already: any page can open a link, whose maker reads it all.
 async function pair(key: Uint8Array): Promise<void> {
   const stored = SecureStore.getItem(KEY_ITEM, KEYCHAIN);
   if (stored !== toBase64url(key)) {
@@ -264,7 +214,6 @@ async function pair(key: Uint8Array): Promise<void> {
   if (restored) Alert.alert('Garden restored');
 }
 
-/** A link opened in the app, taken as a Pairing link if it is one and this build syncs. */
 function openLink(url: string | null): void {
   if (!HAS_APP_TOKEN || !url?.startsWith(APP_PAIRING_LINK)) return;
   const key = keyFromFragment(url.slice(url.indexOf('#')));
@@ -272,11 +221,6 @@ function openLink(url: string | null): void {
   pair(key).catch((error) => alertError('Could not pair', error));
 }
 
-/**
- * Takes the Pairing links opened in the app, and keeps the Snapshot on the relay up to date while
- * Sync is on, from the root layout: the moments the Daily Digests are planned again (useDigests),
- * after every burst of writes, at launch and back in the foreground, and as the app leaves it.
- */
 export function useSync(): void {
   useAfterWrites(sync.afterWrites);
   useEffect(() => {

@@ -92,7 +92,6 @@ describe('Care Guide lines', () => {
       'every 30\u00a0days, paused in the Dormant season',
     );
     expect(scheduleLine({ growing: null, dormant: null })).toBe('no schedule');
-    // A garden Growing all year has no Dormant season to mention.
     expect(scheduleLine({ growing: 7, dormant: 14 }, true)).toBe('every 7\u00a0days');
   });
 
@@ -124,7 +123,6 @@ describe('Care Guide lines', () => {
     ).toBe(
       'Last watered yesterday. Schedule: every 7\u00a0days, every 14\u00a0days in the Dormant season',
     );
-    // A garden Growing all year has no Dormant season to mention (#90).
     expect(
       causeFactLine(
         {
@@ -209,7 +207,6 @@ describe('Care Guide lines', () => {
 });
 
 describe('next care', () => {
-  // A no-break space: a line may wrap before the count, never between it and its unit.
   const NBSP = '\u00a0';
 
   test('a count keeps its unit on its line', () => {

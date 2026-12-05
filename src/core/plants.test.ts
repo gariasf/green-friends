@@ -19,7 +19,6 @@ import {
 } from './plants';
 import { seedSpecies } from './species';
 
-/** Watered every 4 days (7 in the Dormant season), fed monthly, never in winter; repotted every 18 months. */
 const FERN_SCHEDULE: CareSchedule = {
   wateringGrowingDays: 4,
   wateringDormantDays: 7,
@@ -28,7 +27,6 @@ const FERN_SCHEDULE: CareSchedule = {
   repottingMonths: 18,
 };
 
-/** Only ever watered; never fed or repotted. */
 const AIR_PLANT_SCHEDULE: CareSchedule = {
   wateringGrowingDays: 7,
   wateringDormantDays: null,
@@ -298,7 +296,6 @@ describe('editing plants', () => {
   test('a plant whose species the catalog does not know keeps its nickname', () => {
     const db = gardenDb();
     const { id } = createPlant(db, { speciesId: POTHOS, nickname: 'Trailing one' });
-    // A catalog without the plant's species: the state an Import can leave (ADR-0002).
     seedSpecies(db, { version: 2, species: [catalog.monstera] });
 
     expect(() => updatePlant(db, id, { nickname: ' ' })).toThrow(/nickname/i);
@@ -380,7 +377,6 @@ describe('editing plants', () => {
   test('a plant keeps a Species the catalog does not know when saved with it unchanged', () => {
     const db = gardenDb();
     const { id } = createPlant(db, { speciesId: POTHOS, nickname: 'Trailing one' });
-    // A catalog without the plant's species: the state an Import can leave (ADR-0002).
     seedSpecies(db, { version: 2, species: [catalog.monstera] });
 
     updatePlant(db, id, { speciesId: POTHOS, soil: 'Bark' });
@@ -438,7 +434,6 @@ describe('archiving plants', () => {
 
   test('an unarchived plant is back in the default Garden view and in care, due as its Care Log says', () => {
     const db = gardenDb();
-    // Watered every 7 days from its creation on Sep 1: Due Sep 8, whatever happened in between.
     const { id } = createPlant(db, { speciesId: MONSTERA }, noon(2026, 9, 1));
     archivePlant(db, id, noon(2026, 9, 5));
 

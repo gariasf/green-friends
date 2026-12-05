@@ -4,18 +4,10 @@ import { openDatabaseSync } from 'expo-sqlite';
 import * as schema from './schema';
 import type { Db } from './types';
 
-/**
- * The app's single on-device database. Only src/core mutation functions may write to it.
- * The change listener is what lets screens re-read after those writes, through useAfterWrites
- * (src/ui).
- */
+// enableChangeListener feeds useAfterWrites. Only src/core mutations may write to this database.
 const expo = openDatabaseSync('green-friends.db', { enableChangeListener: true });
 export const db: Db = drizzle(expo, { schema });
 
-/**
- * Runs `run` on a fresh database in memory, closed after: where an Import brings an Export's rows
- * up to the current schema version before merging them (ADR-0002).
- */
 export function withScratchDb<T>(run: (scratch: Db) => T): T {
   const memory = openDatabaseSync(':memory:');
   try {

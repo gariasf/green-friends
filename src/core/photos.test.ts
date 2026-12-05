@@ -252,14 +252,11 @@ describe('framing a photo on its Focal point', () => {
   });
 
   test('a wide photo in a square slides sideways to put the point in the middle', () => {
-    // Twice as wide as the square: 0.6 of the way across sits mid-frame at 0.7 of the slack.
     expect(framePosition({ x: 0.6, y: 0.2, aspect: 2 }, 1)).toEqual({ x: 0.7, y: 0.5 });
-    // Three times as wide: 0.4 across, 1.2 frame widths in, less half a frame, over 2 of slack.
     expect(framePosition({ x: 0.4, y: 0.9, aspect: 3 }, 1)).toEqual({ x: 0.35, y: 0.5 });
   });
 
   test('a tall photo in a wide frame slides up or down', () => {
-    // A 3:4 photo in the Web view's 3:2 hero is twice the frame's height.
     expect(framePosition({ x: 0.9, y: 0.3, aspect: 0.75 }, 1.5)).toEqual({ x: 0.5, y: 0.1 });
   });
 

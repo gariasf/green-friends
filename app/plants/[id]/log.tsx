@@ -22,15 +22,8 @@ import {
 import { taskHaptic, useSheetEntering } from '@/src/ui/motion';
 import { space, text, TITLE2_MAX_SCALE } from '@/src/ui/theme';
 
-/** What the log sheet's segments log: the care types and Notes. A Soil check has its own button. */
 const LOGGED = [...CARE_TYPES, 'note'] as const;
 
-/**
- * The log sheet (spec #22): logs any care type or a Note on any day up to today, a repot with its
- * new pot and soil. Titled with the plant's name, "Log care" beneath it (spec #92). Opens preset to the care type in its `type` param, else the first one Due. An
- * Archived plant is out of care, so for one it only adds a Note. A `note` param fills the Note.
- * While watering is Due, Water also offers Not dry yet, a Soil check on the day picked (spec #96).
- */
 export default function LogCareSheet() {
   const {
     id,
@@ -47,10 +40,8 @@ export default function LogCareSheet() {
       : 'note',
   );
   const [day, setDay] = useState(() => localDay(new Date()));
-  // A Symptom's Log it as a Note fills the Note.
   const details = useCareEventDetails(type, { note });
   const enter = useSheetEntering();
-  // Only what was typed asks before it goes; a day is one tap to pick again.
   const leave = useConfirmDiscard(
     details.changed,
     type === 'note' ? 'Discard this note?' : 'Discard this repot?',

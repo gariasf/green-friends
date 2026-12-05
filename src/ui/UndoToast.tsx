@@ -14,14 +14,7 @@ const UNDO_MS = 4000;
 
 type Undo = { message: string; eventIds: string[] };
 
-/**
- * The undo toast after care logged in one tap: `offer` shows it for a few seconds, its message
- * announced to VoiceOver, and its Undo deletes those Care Events, then runs `onUndone`. While a
- * screen reader runs, it stays until Undo, the next toast or its screen losing focus, since
- * VoiceOver can't reach the end of the screen in a few seconds (ticket #33). `toast` floats above
- * the screen, and above a tab's tab bar, rising in and sinking away; it goes after the screen's
- * ScrollView, not inside it.
- */
+// `toast` goes after the screen's ScrollView, never inside it.
 export function useUndoToast(onUndone?: () => void) {
   const [undo, setUndo] = useState<Undo | null>(null);
   const screenReader = useScreenReader();
@@ -50,7 +43,6 @@ export function useUndoToast(onUndone?: () => void) {
   };
 }
 
-/** Whether VoiceOver (or another screen reader) is running. */
 function useScreenReader(): boolean {
   const [running, setRunning] = useState(false);
   useEffect(() => {
@@ -62,7 +54,6 @@ function useScreenReader(): boolean {
 }
 
 function UndoToast({ message, onUndo }: { message: string; onUndo: () => void }) {
-  // Inside a tab, the bottom inset already clears the tab bar.
   const insets = useSafeAreaInsets();
   const { entering, exiting } = useToastMotion();
   return (
@@ -89,7 +80,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.l,
     borderRadius: radius.inner,
     backgroundColor: colors.floating,
-    // Black, iOS's default shadow colour.
     shadowOpacity: 0.2,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
