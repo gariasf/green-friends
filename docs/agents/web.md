@@ -43,7 +43,7 @@ The steps are the `--text-*` properties at the top of `web/src/app.css`, a step 
 
 ```bash
 npm --prefix web ci          # the Web view's own dependencies (root npm install doesn't reach them)
-npm run web:test             # vitest in Node: the smoke test (a phone's Export opened through sql.js), Coming up's plan, the Care Guide rendered to markup, and the Snapshot's opening
+npm run web:test             # vitest in Node: the smoke test (a phone's Export opened through sql.js), Coming up's plan, the Care Guide rendered to markup, the Snapshot's opening, and the stylesheets' colours and radii against `src/ui/theme.ts`
 npm --prefix web run typecheck
 npm --prefix web run dev     # vite: the landing page at /, the Web view at /app/; it reads the deployed relay, whose CORS allows only the deployed origin
 npm run web:deploy           # typecheck, tests, vite build, then wrangler deploy, by hand (no CI deploys)
