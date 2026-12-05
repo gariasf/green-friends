@@ -3,10 +3,10 @@ import type { SqlJsStatic } from 'sql.js';
 import { plantSeasonOn } from '../../src/core/care';
 import { logCareEvent, type CareEventType } from '../../src/core/careLog';
 import { localDay, shiftDays } from '../../src/core/dates';
-import { setPlantPhoto, type PhotoFiles } from '../../src/core/photos';
+import { setPlantPhoto } from '../../src/core/photos';
 import { createPlant } from '../../src/core/plants';
 import { getSpecies } from '../../src/core/species';
-import { newGardenDatabase, type Garden } from './garden';
+import { gardenOver, newGardenDatabase, photoFilesIn, type Garden } from './garden';
 
 type SamplePlant = {
   speciesId: string;
@@ -85,21 +85,7 @@ export function openSampleGarden(
 ): Garden {
   const { database, db } = newGardenDatabase(SQL);
   const stored = new Map<string, Uint8Array>();
-  const files: PhotoFiles = {
-    store: (source, filename) => {
-      const bytes = photos.get(source);
-      if (!bytes) throw new Error(`No sample photo ${source}`);
-      stored.set(filename, bytes);
-    },
-    write: (filename, bytes) => void stored.set(filename, bytes),
-    read: (filename) => {
-      const bytes = stored.get(filename);
-      if (!bytes) throw new Error(`No file ${filename}`);
-      return bytes;
-    },
-    remove: (filename) => void stored.delete(filename),
-    removeAll: () => stored.clear(),
-  };
+  const files = photoFilesIn(stored, photos);
   const today = localDay(now);
   const added = new Date(now.getTime() - 200 * 86_400_000);
   for (const sample of PLANTS) {
@@ -139,5 +125,5 @@ export function openSampleGarden(
     }
     if (sample.note) log('note', sample.note.daysAgo, { note: sample.note.text });
   }
-  return { db, photo: (filename) => stored.get(filename), close: () => database.close() };
+  return gardenOver(database, db, stored);
 }

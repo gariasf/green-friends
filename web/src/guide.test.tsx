@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import initSqlJs from 'sql.js';
-import { afterEach, expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 
 import species from '../../assets/species.json';
 import { logCareEvent } from '../../src/core/careLog';
@@ -31,23 +31,14 @@ async function snapshotGarden(settings: SettingsPatch = {}) {
   updateSettings(db, settings, noon(2026, 9, 22));
   const zip = buildExport(db, photoStore().files, '1.2.3', noon(2026, 9, 22));
   const garden = openGarden(await initSqlJs(), zip);
-  const render = (id: string, view: PlantView = { page: 'plant' }) =>
+  const render = (id: string, view: PlantView = { page: 'plant' }, today = '2026-09-28') =>
     renderToStaticMarkup(
-      <PlantDetail garden={garden} id={id} view={view} photoUrl={() => undefined} />,
+      <PlantDetail garden={garden} id={id} view={view} photoUrl={() => undefined} today={today} />,
     );
   return { render, monty: monty.id, fern: fern.id, other: other.id };
 }
 
-/** Today, in the browser, is `day`. */
-function todayIs(day: Date) {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(day);
-}
-
-afterEach(() => vi.useRealTimers());
-
 test("a Monstera's page carries its Care Guide, both Seasons side by side with its advice only", async () => {
-  todayIs(noon(2026, 9, 28));
   const { render, monty } = await snapshotGarden();
 
   const page = render(monty);
@@ -73,10 +64,9 @@ test("a Monstera's page carries its Care Guide, both Seasons side by side with i
 });
 
 test("in December the Dormant column is Now's", async () => {
-  todayIs(noon(2026, 12, 15));
   const { render, monty } = await snapshotGarden();
 
-  expect(render(monty)).toMatch(
+  expect(render(monty, { page: 'plant' }, '2026-12-15')).toMatch(
     /<th scope="col"><strong>Growing<\/strong>[^]*?<th scope="col" class="now"><strong>Dormant<\/strong><span class="quiet">Nov – Feb<\/span><span class="now-pill">Now/,
   );
 });

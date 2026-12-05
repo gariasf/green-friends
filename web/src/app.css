@@ -312,7 +312,7 @@ a {
 }
 
 /* Chosen, so on the fill, in ink: the tint reads only 4:1 on the fill. */
-.sidebar nav a[aria-current='page'] {
+.sidebar nav a[aria-current] {
   background: var(--fill);
   font-weight: 600;
 }
@@ -1579,8 +1579,42 @@ th {
   font-weight: 700;
 }
 
+.message button {
+  margin-top: 1.5rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-inner);
+  background: none;
+  color: var(--label);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.message button:hover {
+  background: var(--fill);
+}
+
 @media (max-width: 40rem) {
   .message {
     padding: 1.75rem 1.5rem;
+  }
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+}
+
+.loading p {
+  margin: 0;
+  color: var(--secondary-label);
+  animation: appear 0.3s 0.5s both;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
   }
 }

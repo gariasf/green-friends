@@ -1,6 +1,15 @@
 import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Component,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
 import { evaluateCare, needsAttention } from '../../src/core/care';
 import { localDay } from '../../src/core/dates';
@@ -9,14 +18,22 @@ import { listPlants } from '../../src/core/plants';
 import { plantsNeedYou, plural, syncedAgo } from '../../src/ui/words';
 import { openGarden, type Garden } from './garden';
 import { AppMark } from './icons';
-import type { PlantView } from './guide';
-import { GardenPage, PlantDetail, Today, type PhotoUrl } from './screens';
+import { historyEntry, keepScroll, keptScroll, route, type Route } from './route';
+import { GardenPage, PlantDetail, Today, type GardenFilter } from './screens';
 import { APP_PAIRING_LINK, keyFromFragment, toBase64url } from '../../src/core/sync';
 import { loadSnapshot, snapshotVersion, storeKey, storedKey } from './snapshot';
 
+type Message = {
+  kind: 'message';
+  title: string;
+  line: string;
+  steps?: readonly string[];
+  retry?: true;
+};
+
 type State =
   | { kind: 'loading' }
-  | { kind: 'message'; title: string; line: string; steps?: readonly string[] }
+  | Message
   | {
       kind: 'garden';
       garden: Garden;
@@ -77,11 +94,11 @@ function loadSqlJs(): Promise<SqlJsStatic> {
 
 /** The latest Snapshot under `key`, opened; throws as loadSnapshot and openGarden do. */
 async function open(key: Uint8Array): Promise<State> {
-  const snapshot = await loadSnapshot(key);
+  const [snapshot, SQL] = await Promise.all([loadSnapshot(key), loadSqlJs()]);
   if (!snapshot) return NO_GARDEN;
   return {
     kind: 'garden',
-    garden: openGarden(await loadSqlJs(), snapshot.zip),
+    garden: openGarden(SQL, snapshot.zip),
     takenAt: snapshot.takenAt,
     version: snapshot.version,
     pairKey: key,
@@ -89,7 +106,7 @@ async function open(key: Uint8Array): Promise<State> {
 }
 
 /** What the page says of a Snapshot it can't open. */
-function cantOpen(error: unknown): State {
+function cantOpen(error: unknown): Message {
   if (error instanceof NewerExportError) {
     return {
       kind: 'message',
@@ -98,7 +115,7 @@ function cantOpen(error: unknown): State {
     };
   }
   const reason = error instanceof Error ? error.message : String(error);
-  return { kind: 'message', title: 'Could not open your Garden', line: reason };
+  return { kind: 'message', title: 'Could not open your Garden', line: reason, retry: true };
 }
 
 async function load(): Promise<State> {
@@ -171,41 +188,33 @@ function useFollow(state: State, setState: (state: State) => void) {
   return { now, failed };
 }
 
-type Route = { tab: 'today' } | { tab: 'garden' } | { tab: 'plant'; id: string; view: PlantView };
-
-/**
- * Where the fragment leads once a Pairing link's key has left it: `#/garden`, `#/plant/<id>`, the
- * same scrolled to its Care Guide (`/guide`), its Symptoms (`/symptoms`) or one Symptom
- * (`/symptom/<id>`), else Today.
- */
-function route(fragment: string): Route {
-  const plant = /^#\/plant\/([\w-]+)(?:\/(guide|symptoms)|\/symptom\/([\w-]+))?$/.exec(fragment);
-  if (plant) {
-    const [, id, page, symptomId] = plant;
-    const view: PlantView = symptomId
-      ? { page: 'symptom', symptomId }
-      : { page: (page as 'guide' | 'symptoms' | undefined) ?? 'plant' };
-    return { tab: 'plant', id, view };
-  }
-  return fragment === '#/garden' ? { tab: 'garden' } : { tab: 'today' };
-}
-
 export function App() {
   const [state, setState] = useState<State>({ kind: 'loading' });
+  const [loads, setLoads] = useState(0);
   const [screen, setScreen] = useState(() => route(location.hash));
+  const reload = useCallback(() => {
+    setState({ kind: 'loading' });
+    setLoads((count) => count + 1);
+  }, []);
   useEffect(() => {
-    void load().then(setState);
+    let stale = false;
+    void load().then((next) => {
+      if (!stale) setState(next);
+      else if (next.kind === 'garden') next.garden.close();
+    });
+    return () => {
+      stale = true;
+    };
+  }, [loads]);
+  useEffect(() => {
     const onHashChange = () => {
       // A Pairing link pasted into this tab changes only the fragment, which reloads nothing.
-      if (keyFromFragment(location.hash)) {
-        setState({ kind: 'loading' });
-        void load().then(setState);
-      }
+      if (keyFromFragment(location.hash)) reload();
       setScreen(route(location.hash));
     };
     addEventListener('hashchange', onHashChange);
     return () => removeEventListener('hashchange', onHashChange);
-  }, []);
+  }, [reload]);
 
   const { now, failed } = useFollow(state, setState);
   // A Garden a newer Snapshot replaced is closed once the new one shows. A ref rather than an
@@ -215,40 +224,70 @@ export function App() {
     const garden = state.kind === 'garden' ? state.garden : null;
     if (shownGarden.current && shownGarden.current !== garden) shownGarden.current.close();
     shownGarden.current = garden;
+    if (!garden) document.title = 'Green Friends';
   }, [state]);
 
-  if (state.kind === 'loading') return <main aria-busy="true" />;
-  if (state.kind === 'message') {
+  if (state.kind === 'loading') {
     return (
-      <div className="message-page">
-        <a className="message-brand" href="/">
-          <AppMark />
-          Green Friends
-        </a>
-        <main className="message">
-          <h1>{state.title}</h1>
-          <p>{state.line}</p>
-          {state.steps && (
-            <ol className="pair-steps">
-              {state.steps.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-          )}
-        </main>
-      </div>
+      <main className="loading" aria-busy="true">
+        <p role="status">Opening your Garden…</p>
+      </main>
     );
   }
+  if (state.kind === 'message') return <MessagePage message={state} onRetry={reload} />;
   return (
-    <GardenView
-      garden={state.garden}
-      takenAt={state.takenAt}
-      pairKey={state.pairKey}
-      screen={screen}
-      now={now}
-      failed={failed}
-    />
+    <GardenBoundary>
+      <GardenView
+        garden={state.garden}
+        takenAt={state.takenAt}
+        pairKey={state.pairKey}
+        screen={screen}
+        now={now}
+        failed={failed}
+      />
+    </GardenBoundary>
   );
+}
+
+function MessagePage({ message, onRetry }: { message: Message; onRetry: () => void }) {
+  return (
+    <div className="message-page">
+      <a className="message-brand" href="/">
+        <AppMark />
+        Green Friends
+      </a>
+      <main className="message">
+        <h1>{message.title}</h1>
+        <p>{message.line}</p>
+        {message.steps && (
+          <ol className="pair-steps">
+            {message.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        )}
+        {message.retry && (
+          <button type="button" onClick={onRetry}>
+            Try again
+          </button>
+        )}
+      </main>
+    </div>
+  );
+}
+
+class GardenBoundary extends Component<{ children: ReactNode }, { failure: Message | null }> {
+  state: { failure: Message | null } = { failure: null };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { failure: cantOpen(error) };
+  }
+
+  render() {
+    const { failure } = this.state;
+    if (!failure) return this.props.children;
+    return <MessagePage message={failure} onRetry={() => location.reload()} />;
+  }
 }
 
 const SYNCED = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -274,8 +313,7 @@ function GardenView({
   now: Date;
   failed: boolean;
 }) {
-  const photoUrl = usePhotoUrls(garden);
-  // The day each navigation draws, as Today's (screens.tsx).
+  const { photoUrl } = garden;
   const today = localDay(new Date());
   const { needYou, plants } = useMemo(
     () => ({
@@ -284,14 +322,24 @@ function GardenView({
     }),
     [garden, today],
   );
-  // A new screen starts at its top, or a plant's `/guide` at its Care Guide, and a screen reader
-  // starts at the screen's heading.
+  const [filter, setFilter] = useState<GardenFilter>({ show: 'all', query: '' });
+  const entry = useRef('');
   useEffect(() => {
-    document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true });
+    const onScroll = () => keepScroll(entry.current);
+    addEventListener('scroll', onScroll, { passive: true });
+    return () => removeEventListener('scroll', onScroll);
+  }, []);
+  // A layout effect: the entry changes before the new screen's first scroll event is kept.
+  useLayoutEffect(() => {
+    entry.current = historyEntry();
+    const heading = document.querySelector<HTMLElement>('main h1');
+    heading?.focus({ preventScroll: true });
+    document.title = [heading?.textContent, 'Green Friends'].filter(Boolean).join(' · ');
+    const kept = keptScroll(entry.current);
     const guide = screen.tab === 'plant' && screen.view.page === 'guide';
     const section = guide ? document.getElementById('care-guide') : null;
-    if (section) section.scrollIntoView();
-    else scrollTo(0, 0);
+    if (section && kept === undefined) section.scrollIntoView();
+    else scrollTo(0, kept ?? 0);
   }, [screen]);
 
   // Two copies, one shown: the sidebar's foot, or below 60rem the page's (app.css).
@@ -323,7 +371,9 @@ function GardenView({
           </a>
           <a
             href="#/garden"
-            aria-current={screen.tab === 'today' ? undefined : 'page'}
+            aria-current={
+              screen.tab === 'garden' ? 'page' : screen.tab === 'plant' ? 'true' : undefined
+            }
             aria-label={`Garden, ${plural(plants, 'plant')}`}
           >
             Garden
@@ -337,36 +387,27 @@ function GardenView({
         {synced('in-sidebar')}
       </header>
       <main className="page">
-        {screen.tab === 'today' && <Today garden={garden} photoUrl={photoUrl} />}
-        {screen.tab === 'garden' && <GardenPage garden={garden} photoUrl={photoUrl} />}
+        {screen.tab === 'today' && <Today garden={garden} photoUrl={photoUrl} today={today} />}
+        {screen.tab === 'garden' && (
+          <GardenPage
+            garden={garden}
+            photoUrl={photoUrl}
+            today={today}
+            filter={filter}
+            onFilter={setFilter}
+          />
+        )}
         {screen.tab === 'plant' && (
-          <PlantDetail garden={garden} id={screen.id} view={screen.view} photoUrl={photoUrl} />
+          <PlantDetail
+            garden={garden}
+            id={screen.id}
+            view={screen.view}
+            photoUrl={photoUrl}
+            today={today}
+          />
         )}
       </main>
       {synced('at-foot')}
     </div>
   );
-}
-
-/**
- * Each plant's photo's address in this page, the Web view showing only plants in care. A newer
- * Snapshot's Garden brings its own, and the old ones are revoked once those show.
- */
-function usePhotoUrls(garden: Garden): PhotoUrl {
-  const urls = useMemo(() => {
-    const urls = new Map<string, string>();
-    for (const { photo } of listPlants(garden.db)) {
-      const bytes = photo && garden.photo(photo);
-      // Unzipped by fflate into a plain ArrayBuffer, never a shared one.
-      const blob = bytes && new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' });
-      if (blob) urls.set(photo, URL.createObjectURL(blob));
-    }
-    return urls;
-  }, [garden]);
-  const shown = useRef(urls);
-  useEffect(() => {
-    if (shown.current !== urls) shown.current.forEach((url) => URL.revokeObjectURL(url));
-    shown.current = urls;
-  }, [urls]);
-  return useMemo(() => (filename) => (filename ? urls.get(filename) : undefined), [urls]);
 }
