@@ -1,12 +1,14 @@
 import { uuid } from 'expo-modules-core';
 import { router, Stack, ThemeProvider, type NativeStackNavigationOptions } from 'expo-router';
 import { getFocusedRouteNameFromRoute } from 'expo-router/react-navigation';
-import { useColorScheme, useWindowDimensions } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, useColorScheme, useWindowDimensions, View } from 'react-native';
 
 import bundledSpecies from '@/assets/species.json';
 import { seedSpecies } from '@/src/core/species';
 import { db } from '@/src/db/client';
 import { migrate } from '@/src/db/migrate';
+import { ScreenFailure } from '@/src/ui/EmptyState';
 import { useFindMissingFocus } from '@/src/ui/Photo';
 import { colors, font, headerFonts, navigationTheme } from '@/src/ui/theme';
 import { useDigests } from '@/src/ui/useDigests';
@@ -19,8 +21,17 @@ import { useSync } from '@/src/ui/useSync';
 // ponytail: randomUUID only; add getRandomValues (expo-crypto) if a dependency ever needs WebCrypto.
 globalThis.crypto ??= {} as Crypto;
 globalThis.crypto.randomUUID ??= uuid.v4 as Crypto['randomUUID'];
-migrate(db);
-seedSpecies(db, bundledSpecies);
+function boot(): Error | null {
+  try {
+    migrate(db);
+    seedSpecies(db, bundledSpecies);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error));
+  }
+}
+
+const failureAtLaunch = boot();
 
 /**
  * A native bottom sheet as tall as what it holds, with a grabber, for logging care and editing a
@@ -65,6 +76,22 @@ const TAB_TITLES: Record<string, string> = {
  * beneath by title, where the tabs go by the tab showing rather than "(tabs)".
  */
 export default function RootLayout() {
+  const [failure, setFailure] = useState(failureAtLaunch);
+  if (failure) {
+    return (
+      <View style={styles.launchFailure}>
+        <ScreenFailure error={failure} retry={async () => setFailure(boot())} />
+      </View>
+    );
+  }
+  return <Screens />;
+}
+
+const styles = StyleSheet.create({
+  launchFailure: { flex: 1, backgroundColor: colors.background },
+});
+
+function Screens() {
   useDigests();
   useSync();
   useFindMissingFocus();
@@ -75,8 +102,11 @@ export default function RootLayout() {
     <ThemeProvider value={navigationTheme(useColorScheme())}>
       <Stack
         key={fontScale}
+        unstable_screenErrorBoundary={ScreenFailure}
         screenOptions={{
           ...headerFonts,
+          // A screen that fails before it sets its own title would show its route's name.
+          title: '',
           contentStyle: { backgroundColor: colors.background },
           headerBackButtonDisplayMode: 'minimal',
           // Pushed screens' bars on the ground, without iOS's hairline under them (spec #84).

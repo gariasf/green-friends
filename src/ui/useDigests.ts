@@ -1,18 +1,40 @@
 import { File, Paths } from 'expo-file-system';
 import * as Notifications from 'expo-notifications';
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 import { scheduleDigests, type Digest, type PendingNotifications } from '@/src/core/digest';
 import { db } from '@/src/db/client';
 import { namesLine, plantsNeedYou } from '@/src/ui/words';
 import { useAfterWritesOrForeground } from '@/src/ui/useAfterWrites';
 
+export const NOTIFICATIONS_OFF =
+  'Notifications are off for Green Friends, so no Daily Digest arrives.';
+
+let problem: string | null = null;
+const listeners = new Set<() => void>();
+
+function tell(next: string | null): void {
+  if (next === problem) return;
+  problem = next;
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function useDigestProblem(): string | null {
+  return useSyncExternalStore(subscribe, () => problem);
+}
+
 /** The phone's pending notifications, which hold the Daily Digests and nothing else. */
 const pending: PendingNotifications = {
   async replace(digests) {
     await Notifications.cancelAllScheduledNotificationsAsync();
-    if (digests.length === 0 || !(await allowed())) return;
+    if (digests.length > 0 && !(await allowed())) return tell(NOTIFICATIONS_OFF);
     await Promise.all(digests.map(schedule));
+    tell(null);
   },
   // A file, as Sync's status is: the phone's own, gone with the app, and no database change.
   remembered() {
@@ -69,7 +91,11 @@ let lastReplan = Promise.resolve();
 function replan(): void {
   lastReplan = lastReplan
     .then(() => scheduleDigests(db, pending))
-    .catch((error) => console.warn('Could not schedule the Daily Digests', error));
+    .catch((error) =>
+      tell(
+        `The Daily Digests couldn't be planned: ${error instanceof Error ? error.message : error}`,
+      ),
+    );
 }
 
 /**
