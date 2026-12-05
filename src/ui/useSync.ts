@@ -15,7 +15,6 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { Alert, AppState } from 'react-native';
 
 import { localDay } from '@/src/core/dates';
-import { isGardenEmpty } from '@/src/core/plants';
 import {
   APP_PAIRING_LINK,
   RELAY_URL,
@@ -230,13 +229,14 @@ function ask(title: string, message: string, action: string): Promise<boolean> {
 
 /**
  * A Pairing link opened on this phone (`greenfriends://pair#k=…`, from the Web view's Open in Green
- * Friends): Sync takes its key and turns on, offering an empty Garden the latest Snapshot. A Garden
- * with plants is asked first unless it already syncs under that key, since it then goes up under
- * the opened link: any web page can open one, and whoever made the link could read the Garden.
+ * Friends): Sync takes its key and turns on, offering an empty Garden the latest Snapshot. The
+ * owner is asked first unless the phone already syncs under that key, since the Garden goes up
+ * under the opened link from then on: any web page can open one, and whoever made the link could
+ * read the Garden.
  */
 async function pair(key: Uint8Array): Promise<void> {
   const stored = SecureStore.getItem(KEY_ITEM, KEYCHAIN);
-  if (stored !== toBase64url(key) && !isGardenEmpty(db)) {
+  if (stored !== toBase64url(key)) {
     const replace = await (stored === null
       ? ask(
           'Sync under this Pairing link?',
