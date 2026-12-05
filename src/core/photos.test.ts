@@ -2,6 +2,7 @@ import { MONSTERA, NOON_SEP_22, POTHOS, gardenDb, noon } from '../test/garden';
 import { photoStore } from '../test/photos';
 import { evaluateCare } from './care';
 import {
+  coverFrame,
   framePosition,
   listPhotoRows,
   photosWithoutFocus,
@@ -212,6 +213,35 @@ describe('plant photos', () => {
     expect(store.stored()).toEqual({
       [first.filename]: 'file:///cache/first.jpg',
       [second.filename]: 'file:///cache/second.jpg',
+    });
+  });
+});
+
+describe('a photo covering its frame', () => {
+  test('a wide photo fills the height and hangs over both sides by its position', () => {
+    expect(coverFrame({ x: 0.6, y: 0.2, aspect: 2 }, 100, 100)).toEqual({
+      width: 200,
+      height: 100,
+      left: -70,
+      top: 0,
+    });
+  });
+
+  test('a tall photo fills the width and hangs over the top and bottom', () => {
+    expect(coverFrame({ x: 0.9, y: 0.3, aspect: 0.75 }, 300, 200)).toEqual({
+      width: 300,
+      height: 400,
+      left: 0,
+      top: -20,
+    });
+  });
+
+  test("a photo of the frame's own shape fits it exactly", () => {
+    expect(coverFrame({ x: 0.1, y: 0.9, aspect: 1.5 }, 300, 200)).toEqual({
+      width: 300,
+      height: 200,
+      left: 0,
+      top: 0,
     });
   });
 });

@@ -26,6 +26,7 @@ import {
   deriveSyncKeys,
   fromBase64url,
   keyFromFragment,
+  statusAtLaunch,
   toBase64url,
   type SyncKeys,
   type SyncRelay,
@@ -69,11 +70,9 @@ const statusFile = new File(Paths.document, 'sync.json');
  */
 function storedStatus(): SyncStatus {
   try {
-    if (!HAS_APP_TOKEN || !statusFile.exists || SecureStore.getItem(KEY_ITEM, KEYCHAIN) === null) {
-      return SYNC_OFF;
-    }
-    const stored: SyncStatus = { ...SYNC_OFF, ...JSON.parse(statusFile.textSync()) };
-    return { ...stored, syncing: false, unsynced: stored.unsynced || stored.syncing };
+    if (!HAS_APP_TOKEN || !statusFile.exists) return SYNC_OFF;
+    const hasKey = SecureStore.getItem(KEY_ITEM, KEYCHAIN) !== null;
+    return statusAtLaunch(JSON.parse(statusFile.textSync()), hasKey);
   } catch {
     return SYNC_OFF;
   }

@@ -1,19 +1,34 @@
+import { NO_SCHEDULE } from '../core/plants';
 import {
+  calendarItemWords,
   causeFactLine,
+  causesIntro,
+  dayLabel,
+  defaultScheduleLine,
   dueLine,
+  entries,
   feedLine,
   lightLabel,
   lightWords,
+  namesLine,
   nextCareLine,
   nextCareWhen,
+  noPlantCalled,
+  notDryYetLine,
   npkNote,
+  plantsInCare,
+  plantsNeedYou,
   plural,
+  scientificBeneath,
   scheduleLine,
   seasonLine,
   sentence,
+  symptomNote,
   syncedAgo,
   tileLine,
   tileValue,
+  whoseSchedule,
+  yourSchedule,
 } from './words';
 
 describe('Plant screen tiles', () => {
@@ -213,6 +228,153 @@ describe('next care', () => {
     expect(nextCareLine({ type: 'fertilize', days: 1, paused: false })).toBe('Fertilize tomorrow');
     expect(nextCareLine({ type: 'water', days: 40, paused: true })).toBe('Resting');
     expect(nextCareLine(null)).toBe('No schedule');
+  });
+});
+
+describe('counts and names', () => {
+  test('plants that Need Attention, for Today and the Daily Digest', () => {
+    expect(plantsNeedYou(1)).toBe('1 plant needs you');
+    expect(plantsNeedYou(4)).toBe('4 plants need you');
+    expect(plantsInCare(8)).toBe('8\u00a0plants in care');
+    expect(entries(1)).toBe('1\u00a0entry');
+    expect(entries(4)).toBe('4\u00a0entries');
+  });
+
+  test("a Daily Digest's body lists every plant, the last after and", () => {
+    expect(namesLine(['Monsti'])).toBe('Monsti');
+    expect(namesLine(['Monsti', 'Figgy'])).toBe('Monsti and Figgy');
+    expect(namesLine(['Monsti', 'Figgy', 'Lily'])).toBe('Monsti, Figgy and Lily');
+    expect(namesLine([])).toBe('');
+  });
+
+  test('a scientific name goes beneath a name unless it repeats it', () => {
+    expect(scientificBeneath('Monsti', 'Monstera deliciosa')).toBe('Monstera deliciosa');
+    expect(scientificBeneath('Aloe vera', 'Aloe vera')).toBeNull();
+    expect(scientificBeneath('Mystery', null)).toBeNull();
+  });
+
+  test('a search that finds nothing quotes what was typed', () => {
+    expect(noPlantCalled(' ficus ')).toBe('No plant called “ficus”');
+  });
+});
+
+describe('a day in the Care Log', () => {
+  test('is Today or Yesterday, else a date, with its year only in another year', () => {
+    expect(dayLabel('2026-09-28', '2026-09-28')).toBe('Today');
+    expect(dayLabel('2026-09-27', '2026-09-28')).toBe('Yesterday');
+    expect(dayLabel('2026-09-20', '2026-09-28')).toMatch(/20/);
+    expect(dayLabel('2026-09-20', '2026-09-28')).not.toMatch(/2026/);
+    expect(dayLabel('2025-09-20', '2026-09-28')).toMatch(/2025/);
+  });
+});
+
+describe('Not dry yet', () => {
+  test('says when the watering comes back', () => {
+    const today = '2026-09-28';
+
+    expect(notDryYetLine('Monsti', { state: 'upcoming', dueOn: '2026-09-30' }, today)).toBe(
+      'Not dry yet: water Monsti in 2\u00a0days',
+    );
+    expect(notDryYetLine('Monsti', { state: 'upcoming', dueOn: '2026-09-29' }, today)).toBe(
+      'Not dry yet: water Monsti tomorrow',
+    );
+  });
+
+  test('names only the plant where no watering is coming', () => {
+    expect(notDryYetLine('Monsti', { state: 'unscheduled' }, '2026-09-28')).toBe(
+      'Not dry yet: Monsti',
+    );
+    expect(notDryYetLine('Monsti', undefined, '2026-09-28')).toBe('Not dry yet: Monsti');
+  });
+});
+
+describe('whose schedule a plant follows', () => {
+  const plant = (overrides: Partial<typeof NO_SCHEDULE>, speciesId: string | null = 'Q1') =>
+    ({ ...NO_SCHEDULE, ...overrides, speciesId }) as Parameters<typeof whoseSchedule>[0];
+
+  test("its Species', its own, or its own for the care types it overrides", () => {
+    expect(whoseSchedule(plant({}))).toBe('Species schedule');
+    expect(whoseSchedule(plant({ wateringGrowingDays: 7 }))).toBe('Own schedule for Water');
+    expect(whoseSchedule(plant({ wateringGrowingDays: 7, repottingMonths: 12 }))).toBe(
+      'Own schedule for Water and Repot',
+    );
+    expect(
+      whoseSchedule(
+        plant({ wateringGrowingDays: 7, fertilizingGrowingDays: 30, repottingMonths: 12 }),
+      ),
+    ).toBe('Own schedule');
+  });
+
+  test('a plant without a Species has only its own', () => {
+    expect(whoseSchedule(plant({ wateringGrowingDays: 7 }, null))).toBe('Own schedule');
+  });
+});
+
+describe("a Species' default, where a form leaves a care type to it", () => {
+  const species = {
+    ...NO_SCHEDULE,
+    wateringGrowingDays: 7,
+    wateringDormantDays: 14,
+    fertilizingGrowingDays: 30,
+    repottingMonths: 24,
+  };
+
+  test('reads as the Care Guide says it, as a sentence', () => {
+    expect(defaultScheduleLine('water', species, false)).toBe(
+      'Every 7\u00a0days, every 14\u00a0days in the Dormant season.',
+    );
+    expect(defaultScheduleLine('fertilize', species, false)).toBe(
+      'Every 30\u00a0days, paused in the Dormant season.',
+    );
+    expect(defaultScheduleLine('repot', species, false)).toBe('Every 24\u00a0months.');
+  });
+
+  test('leaves the Dormant season out of a garden Growing all year', () => {
+    expect(defaultScheduleLine('water', species, true)).toBe('Every 7\u00a0days.');
+  });
+
+  test('says so where there is none', () => {
+    expect(defaultScheduleLine('water', null, false)).toBe('No schedule.');
+    expect(defaultScheduleLine('repot', NO_SCHEDULE, false)).toBe('No schedule.');
+  });
+});
+
+describe('Symptoms', () => {
+  const symptom = {
+    id: 'brown-tips',
+    name: 'Brown, crispy tips',
+    kind: 'plant',
+    causes: [],
+  } as const;
+
+  test('a cause logged as a Note names the Symptom and the cause', () => {
+    expect(symptomNote({ ...symptom, causes: [] }, 'Dry air')).toBe(
+      'Brown, crispy tips: maybe dry air.',
+    );
+  });
+
+  test("the causes' first line names the Care Profile where the plant has one", () => {
+    expect(causesIntro(null)).toBe('The most common causes come first.');
+    expect(causesIntro({ name: 'Tropical foliage' } as Parameters<typeof causesIntro>[0])).toBe(
+      'The causes most likely for a tropical foliage come first.',
+    );
+  });
+
+  test('a schedule beside a cause is the plant’s own words', () => {
+    expect(yourSchedule({ growing: 7, dormant: null })).toBe(
+      'Your schedule: every 7\u00a0days, paused in the Dormant season',
+    );
+  });
+});
+
+describe("Coming up's calendar, in full words", () => {
+  test('says what was done, what is Due and what comes', () => {
+    expect(calendarItemWords('done', 'water', 'Monsti', 0)).toBe('Watered: Monsti');
+    expect(calendarItemWords('coming', 'repot', 'Monsti', 0)).toBe('Repot Monsti');
+    expect(calendarItemWords('due', 'water', 'Monsti', 0)).toBe('Water Monsti, due today');
+    expect(calendarItemWords('due', 'fertilize', 'Monsti', 5)).toBe(
+      'Fertilize Monsti, 5\u00a0days overdue',
+    );
   });
 });
 

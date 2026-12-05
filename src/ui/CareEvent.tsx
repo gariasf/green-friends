@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react';
 import type { ColorValue } from 'react-native';
 
 import type { CareEvent, CareEventType } from '@/src/core/careLog';
-import { Field, optionalNumber, potSizeProblem } from '@/src/ui/Form';
+import { Field } from '@/src/ui/Form';
+import { optionalNumber, potSizeProblem } from '@/src/ui/formInput';
 import { Icon, type IconName } from '@/src/ui/Icon';
 import { colors } from '@/src/ui/theme';
 import { CARE_WORDS } from '@/src/ui/words';

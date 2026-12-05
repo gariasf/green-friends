@@ -16,15 +16,8 @@ import {
 import { getSpecies, type Species } from '@/src/core/species';
 import { db } from '@/src/db/client';
 import { useCareSchedule } from '@/src/ui/CareSchedule';
-import {
-  alertError,
-  confirmItem,
-  Field,
-  optionalNumber,
-  potSizeProblem,
-  TextButton,
-  useConfirmDiscard,
-} from '@/src/ui/Form';
+import { alertError, confirmItem, Field, TextButton, useConfirmDiscard } from '@/src/ui/Form';
+import { optionalNumber, potSizeProblem } from '@/src/ui/formInput';
 import { PhotoRow, photoFiles, photoUri, usePhotoPicker, useStagedPhoto } from '@/src/ui/Photo';
 import { scientificBeneath } from '@/src/ui/words';
 import { PickedSpecies, SpeciesSearch } from '@/src/ui/SpeciesPicker';

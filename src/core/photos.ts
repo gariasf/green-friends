@@ -25,6 +25,24 @@ export function framePosition(focus: Focus | null, frameAspect: number): { x: nu
   return { x: slide(focus.x, wide), y: slide(focus.y, 1 / wide) };
 }
 
+export function coverFrame(
+  focus: Focus,
+  width: number,
+  height: number,
+): { width: number; height: number; left: number; top: number } {
+  const frameAspect = width / height;
+  const wide = focus.aspect > frameAspect;
+  const coverWidth = wide ? height * focus.aspect : width;
+  const coverHeight = wide ? height : width / focus.aspect;
+  const { x, y } = framePosition(focus, frameAspect);
+  return {
+    width: coverWidth,
+    height: coverHeight,
+    left: (width - coverWidth) * x,
+    top: (height - coverHeight) * y,
+  };
+}
+
 /** To a ten-thousandth, so framing a point comes out as the point's own worked example. */
 function round(fraction: number): number {
   return Math.round(fraction * 10000) / 10000;

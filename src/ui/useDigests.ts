@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 
 import { scheduleDigests, type Digest, type PendingNotifications } from '@/src/core/digest';
 import { db } from '@/src/db/client';
-import { plantsNeedYou } from '@/src/ui/words';
+import { namesLine, plantsNeedYou } from '@/src/ui/words';
 import { useAfterWritesOrForeground } from '@/src/ui/useAfterWrites';
 
 /** The phone's pending notifications, which hold the Daily Digests and nothing else. */
@@ -44,16 +44,9 @@ async function allowed(): Promise<boolean> {
 function schedule({ day, time, displayNames }: Digest): Promise<string> {
   const [year, month, date] = day.split('-').map(Number);
   const [hour, minute] = time.split(':').map(Number);
-  const last = displayNames.length - 1;
   return Notifications.scheduleNotificationAsync({
     identifier: `digest-${day}`,
-    content: {
-      title: plantsNeedYou(displayNames.length),
-      body:
-        last === 0
-          ? displayNames[0]
-          : `${displayNames.slice(0, last).join(', ')} and ${displayNames[last]}`,
-    },
+    content: { title: plantsNeedYou(displayNames.length), body: namesLine(displayNames) },
     // Calendar fields, not an instant: an instant already past is refused, while a day and time
     // keep to the local clock wherever the phone is.
     trigger: {
