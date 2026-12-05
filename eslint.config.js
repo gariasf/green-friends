@@ -12,6 +12,7 @@ module.exports = defineConfig([
     'expo-env.d.ts',
     'relay/worker-configuration.d.ts',
     'web/dist/*',
+    '**/.wrangler/*',
   ]),
   expoConfig,
   eslintPluginPrettierRecommended,
