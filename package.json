@@ -12,6 +12,7 @@
     "test": "jest",
     "lint": "expo lint app src scripts plugins relay web",
     "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm run lint && npm test && npm --prefix web run typecheck && npm run web:test && npm --prefix relay run typecheck && npm run relay:test",
     "format": "prettier --write .",
     "db:generate": "drizzle-kit generate",
     "species:build": "node scripts/species/build.ts",
