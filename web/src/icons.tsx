@@ -17,10 +17,7 @@ import {
 import type { CareEventType } from '../../src/core/careLog';
 import { framePosition, type Focus } from '../../src/core/photos';
 
-/**
- * A care type's icon, filled in its hue, as the phone's `Icon` draws it (src/ui/Icon.tsx, spec #57).
- * Always beside its words, so screen readers skip it.
- */
+// aria-hidden: always drawn beside its words.
 export function CareIcon({ type, size = 18 }: { type: CareEventType; size?: number }) {
   const Drawn = CARE_ICONS[type];
   return <Drawn className={`care-icon ${type}`} size={size} weight="fill" aria-hidden="true" />;
@@ -34,20 +31,11 @@ const CARE_ICONS: Record<CareEventType, PhosphorIcon> = {
   soilCheck: DropHalfIcon,
 };
 
-/**
- * A photo's `object-position` in a frame of `frameAspect` (width over height) it covers: on its
- * Focal point, as the phone frames it (framePosition, spec #67).
- */
 export function objectPosition(focus: Focus | null, frameAspect: number): string {
   const { x, y } = framePosition(focus, frameAspect);
   return `${x * 100}% ${y * 100}%`;
 }
 
-/**
- * A plant's photo, decorative beside its name as on the phone unless given `alt`, or the phone's
- * placeholder while it has none: the name's initial in Young Serif, tinted, on Ecru. `size` is its
- * class: 20, 40 or 64 px, or `cell`, a Garden grid cell's width.
- */
 export function Thumb({
   src,
   focus = null,
@@ -78,10 +66,6 @@ export function Thumb({
   );
 }
 
-/**
- * The app icon's mark (`assets/icon.svg`, ticket #29): three leaves rising from behind a pot's rim,
- * in the tint on an Ecru plate. The icon's cut-outs are the plate's colour here, not a mask.
- */
 export function AppMark({ size = 30 }: { size?: number }) {
   return (
     <svg className="app-mark" width={size} height={size} viewBox="0 0 1024 1024" aria-hidden="true">
@@ -105,10 +89,7 @@ export function AppMark({ size = 30 }: { size?: number }) {
   );
 }
 
-/**
- * The Care Guide's icons, as the phone's: Regular, in Olive Ocher for the sun (the app's
- * `colors.sun`), the tint or grey. Always beside their words, so screen readers skip them.
- */
+// aria-hidden: always drawn beside its words.
 export function GuideIcon({ name, size = 18 }: { name: keyof typeof GUIDE_ICONS; size?: number }) {
   const Drawn = GUIDE_ICONS[name];
   return (

@@ -1,10 +1,7 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
-/**
- * drizzle/migrations.js imports each migration's SQL as a string, which babel's inline-import does
- * for the app; this does it here, as `?raw` would, for a file drizzle-kit generates.
- */
+// drizzle-kit generates drizzle/migrations.js, so its .sql imports can't carry `?raw`.
 const sqlAsText: Plugin = {
   name: 'sql-as-text',
   transform(code, id) {
@@ -14,7 +11,6 @@ const sqlAsText: Plugin = {
 
 export default defineConfig({
   plugins: [react(), sqlAsText],
-  // The Web view runs the app's own src/core, drizzle/ and assets/, one level up.
   server: { fs: { allow: ['..'] } },
   build: { rolldownOptions: { input: ['index.html', 'app/index.html'] } },
 });

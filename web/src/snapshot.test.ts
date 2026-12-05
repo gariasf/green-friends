@@ -39,7 +39,6 @@ test('which upload the latest Snapshot is, for telling whether a newer one came'
 
   expect(await snapshotVersion(key, relay({ 'Last-Modified': date, ETag: '"e1"' }))).toBe('"e1"');
   expect(asked).toEqual([`${RELAY_URL}/gardens/${fixture.gardenId}`]);
-  // A relay that doesn't show its ETag still dates its Snapshots.
   expect(await snapshotVersion(key, relay({ 'Last-Modified': date }))).toBe(date);
   expect(await snapshotVersion(key, async () => new Response(null, { status: 404 }))).toBeNull();
   await expect(

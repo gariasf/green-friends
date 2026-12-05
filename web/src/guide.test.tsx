@@ -15,7 +15,6 @@ import { openGarden } from './garden';
 import type { PlantView } from './guide';
 import { PlantDetail } from './screens';
 
-/** A Snapshot's Garden: a Monstera watered once, a plant without a Species, one of unknown toxicity. */
 async function snapshotGarden(settings: SettingsPatch = {}) {
   const db = openTestDb();
   seedSpecies(db, species as SpeciesDataset);
@@ -47,7 +46,6 @@ test("a Monstera's page carries its Care Guide, both Seasons side by side with i
   );
   expect(page).toMatch(/<th scope="row">(?:(?!<\/th>).)*Fertilize<\/th>/);
   expect(page).not.toContain('Feed</th>');
-  // The intervals are the Care card's alone: this Season's, never the Dormant one's.
   expect(page).toContain('Every 7\u00a0days');
   expect(page).not.toContain('Every 14\u00a0days');
   expect(page).not.toContain('aria-pressed');
@@ -58,7 +56,6 @@ test("a Monstera's page carries its Care Guide, both Seasons side by side with i
   expect(page).toContain('More on Wikipedia');
   expect(page).toContain('id="care-guide"');
   expect(page).toContain(`href="#/plant/${monty}/symptoms"`);
-  // The Care card: the interval in today's Season, and whose schedule.
   expect(page).toContain('Every 24\u00a0months');
   expect(page).toContain('Species schedule');
 });

@@ -12,10 +12,6 @@ import type { Db } from '../../src/db/types';
 import { openGarden } from './garden';
 import { planDays } from './plan';
 
-/**
- * A Snapshot's Garden with one plant, Fern, on its own schedule, watered on `watered`; created on
- * Sep 1 of the first watering's year. Opened through sql.js as the Web view opens one.
- */
 async function fern(
   schedule: Partial<CareSchedule>,
   watered: string[],
@@ -39,7 +35,6 @@ async function fern(
   return openGarden(await initSqlJs(), zip).db;
 }
 
-/** Each day that holds something, as "done water Fern", "due water Fern 2", "coming water Fern". */
 function planned(db: Db, today: string, start: string, days = 14) {
   return Object.fromEntries(
     planDays(db, today, start, days)
@@ -77,7 +72,6 @@ test('a Soil check is no care done, and holds the coming watering a quarter of i
     logCareEvent(db, { plantId, type: 'soilCheck', occurredOn: '2026-09-28' }, noon(2026, 12, 31)),
   );
 
-  // Due on Sep 28 by the watering, then 2 days after the check, a quarter of 8.
   expect(planned(db, '2026-09-29', '2026-09-28')).toEqual({
     '2026-09-30': ['coming water Fern'],
     '2026-10-08': ['coming water Fern'],
@@ -95,7 +89,6 @@ test('Overdue care sits on today with its days, and its repeats count from today
 });
 
 test('a Dormant season with no interval stops the repeats', async () => {
-  // Growing from March through September, so October is Dormant and watering is Paused.
   const db = await fern({ wateringGrowingDays: 4, wateringDormantDays: null }, ['2026-09-24'], {
     growingEndMonth: 9,
   });
@@ -106,7 +99,6 @@ test('a Dormant season with no interval stops the repeats', async () => {
 });
 
 test("a repeat never lands before its Season's first day", async () => {
-  // Dormant every 14 days until March, then every 7: done Feb 20, next Due Mar 1, not Feb 27.
   const db = await fern({ wateringGrowingDays: 7, wateringDormantDays: 14 }, ['2027-02-06']);
 
   expect(planned(db, '2027-02-20', '2027-02-20')).toEqual({
@@ -116,7 +108,6 @@ test("a repeat never lands before its Season's first day", async () => {
 });
 
 test('the first coming Due day follows the Season too', async () => {
-  // Watered Feb 20: Dormant, it would come Due Mar 6; from Mar 1 it's Growing and Due at once.
   const db = await fern({ wateringGrowingDays: 7, wateringDormantDays: 14 }, ['2027-02-20']);
 
   expect(planned(db, '2027-02-22', '2027-02-22')).toEqual({
