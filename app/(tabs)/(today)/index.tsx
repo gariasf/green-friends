@@ -29,6 +29,7 @@ import {
 } from '@/src/ui/theme';
 import { useUndoToast } from '@/src/ui/UndoToast';
 import { useAfterWritesOrForeground } from '@/src/ui/useAfterWrites';
+import { sharing } from '@/src/ui/useSharing';
 import {
   nextCareLine,
   nextCareWhen,
@@ -51,6 +52,7 @@ export default function TodayScreen() {
         : `Logged everything for ${plant.displayName}`,
       eventIds,
     );
+    void sharing.askOnce();
   };
 
   const notDry = (plant: PlantCare) => {
@@ -59,6 +61,7 @@ export default function TodayScreen() {
     const water = evaluateCare(db, today).find((after) => after.id === plant.id)?.care.water;
     refresh();
     undo.offer(notDryYetLine(plant.displayName, water, today), [event.id]);
+    void sharing.askOnce();
   };
 
   const needingAttention = plants.filter(needsAttention);

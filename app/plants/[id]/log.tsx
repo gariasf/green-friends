@@ -21,6 +21,7 @@ import {
 } from '@/src/ui/Form';
 import { taskHaptic, useSheetEntering } from '@/src/ui/motion';
 import { space, text, TITLE2_MAX_SCALE } from '@/src/ui/theme';
+import { sharing } from '@/src/ui/useSharing';
 
 const LOGGED = [...CARE_TYPES, 'note'] as const;
 
@@ -53,6 +54,7 @@ export default function LogCareSheet() {
       logCareEvent(db, { plantId: id, type: logged, occurredOn: day, ...details.values });
       taskHaptic();
       leave();
+      void sharing.askOnce();
     } catch (error) {
       alertError('Could not log it', error);
     }

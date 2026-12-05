@@ -65,7 +65,7 @@ A side effect outside the database goes through a small adapter the core functio
 | `ShareSheet`            | `src/core/export.ts`   | `app/(tabs)/settings/index.tsx`  | expo-sharing                           |
 | `SyncRelay`, `SyncKeys` | `src/core/sync.ts`     | `src/ui/useSync.ts`              | `fetch`, expo-file-system, expo-crypto |
 | `IdentifyRelay`         | `src/core/identify.ts` | `src/ui/useIdentify.ts`          | `fetch`                                |
-| `Collector`             | `src/core/sharing.ts`  | `src/ui/useSharing.ts`           | expo-file-system                       |
+| `Collector`, `Ask`      | `src/core/sharing.ts`  | `src/ui/useSharing.ts`           | expo-file-system, `Alert`              |
 
 - The database stores a photo's filename only, since the app container's absolute path moves between installs. `photoUri` resolves it at render time.
 - `PendingNotifications` replaces the pending Daily Digests and remembers the soonest, or today's once shown, in `Documents/digest.json`: the phone's own, never in an Export. A digest time moved later then never shows today's twice.

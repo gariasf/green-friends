@@ -11,6 +11,7 @@ import {
   SHARING_OFF,
   createSharing,
   localeOf,
+  type SharingAnswer,
   type SharingState,
 } from './sharing';
 
@@ -45,15 +46,20 @@ function sharing(state: Partial<SharingState> = {}) {
       return collector.answer;
     },
   };
+  const asker = { timesAsked: 0, answer: 'none' as SharingAnswer };
   const sharer = createSharing({
     collector,
+    async ask() {
+      asker.timesAsked += 1;
+      return asker.answer;
+    },
     sender: () => SENDER,
     state: { ...SHARING_OFF, ...state },
     onState: (next) => void states.push(next),
     now: () => NOW,
   });
   const sent = (): Envelope[] => bodies.map((body) => JSON.parse(body));
-  return { sharer, collector, bodies, signals, sent, states };
+  return { sharer, collector, asker, bodies, signals, sent, states };
 }
 
 const alerts = (events: SharedEvent[]) =>
@@ -247,6 +253,207 @@ describe('Sharing', () => {
     await sharer.flush();
 
     expect(sent()[1].batchId).not.toBe(sent()[0].batchId);
+  });
+});
+
+describe('Share usage', () => {
+  test('turned on, keeps the consent version and records no Crash report by itself', () => {
+    const { sharer, states } = sharing();
+
+    sharer.shareUsage(true);
+    expect(states.at(-1)).toEqual({ ...SHARING_OFF, usageShared: true, consentVersion: 1 });
+
+    sharer.recordError('Could not import', new Error('This export is damaged'), '/(tabs)/settings');
+    sharer.recordCrash('fatal', new Error('gone'), '/(tabs)/(today)');
+    expect(sharer.state().queue).toEqual([]);
+  });
+
+  test('turned off, leaves the Crash reports that wait, under the id they had', async () => {
+    const { sharer, sent } = sharing({ ...SHARED, usageShared: true });
+    sharer.recordError('Could not import', new Error('This export is damaged'), '/(tabs)/settings');
+    const { batchId } = sharer.state();
+
+    sharer.shareUsage(false);
+    expect(sharer.state()).toMatchObject({ usageShared: false, crashReportsShared: true, batchId });
+    expect(alerts(sharer.state().queue)).toEqual(['Could not import']);
+
+    await sharer.flush();
+    expect(alerts(sent()[0].events)).toEqual(['Could not import']);
+  });
+});
+
+describe('The consent version', () => {
+  test('stays as agreed when a switch goes off, and is the current one for a switch turned on', () => {
+    const { sharer } = sharing({ usageShared: true, crashReportsShared: true, consentVersion: 0 });
+
+    sharer.shareUsage(false);
+    expect(sharer.state().consentVersion).toBe(0);
+
+    sharer.shareUsage(true);
+    expect(sharer.state().consentVersion).toBe(1);
+  });
+
+  test('is the current one once the ask is answered with something shared', async () => {
+    const { sharer, asker } = sharing({ crashReportsShared: true, consentVersion: 0 });
+    asker.answer = 'crashReports';
+
+    await sharer.askOnce();
+
+    expect(sharer.state().consentVersion).toBe(1);
+  });
+});
+
+describe('The ask', () => {
+  test('comes once, however often a plant is saved or care is logged', async () => {
+    const { sharer, asker } = sharing();
+
+    await Promise.all([sharer.askOnce(), sharer.askOnce()]);
+    expect(asker.timesAsked).toBe(1);
+
+    await sharer.askOnce();
+    expect(asker.timesAsked).toBe(1);
+
+    const relaunched = sharing(sharer.state());
+    await relaunched.sharer.askOnce();
+    expect(relaunched.asker.timesAsked).toBe(0);
+  });
+
+  test.each([
+    ['both', { usageShared: true, crashReportsShared: true, consentVersion: 1 }],
+    ['crashReports', { usageShared: false, crashReportsShared: true, consentVersion: 1 }],
+    ['none', { usageShared: false, crashReportsShared: false, consentVersion: 0 }],
+  ] as const)('answered %j, sets the switches it names', async (answer, switches) => {
+    const { sharer, asker, states } = sharing();
+    asker.answer = answer;
+
+    await sharer.askOnce();
+
+    expect(sharer.state()).toEqual({ ...SHARING_OFF, asked: true, ...switches });
+    expect(states.at(-1)).toEqual(sharer.state());
+  });
+
+  test('has what goes carry the version of the words it was answered under', async () => {
+    const { sharer, asker, sent } = sharing();
+    asker.answer = 'crashReports';
+
+    await sharer.askOnce();
+    sharer.recordError('Could not import', new Error('This export is damaged'), '/(tabs)/settings');
+    await sharer.flush();
+
+    expect(sent()[0].consentVersion).toBe(1);
+  });
+
+  test('answered "none", deletes the Crash reports a switch turned on by hand had waiting', async () => {
+    const { sharer, asker, bodies } = sharing(SHARED);
+    sharer.recordError('Could not import', new Error('This export is damaged'), '/(tabs)/settings');
+    asker.answer = 'none';
+
+    await sharer.askOnce();
+    expect(sharer.state()).toEqual({ ...SHARING_OFF, asked: true, consentVersion: 1 });
+
+    sharer.shareCrashReports(true);
+    sharer.recordCrash('fatal', new Error('gone'), '/(tabs)/(today)');
+    expect(sharer.state().queue[0].fields).toMatchObject({ lastEventNames: [] });
+
+    sharer.shareCrashReports(false);
+    await sharer.flush();
+    expect(bodies).toEqual([]);
+  });
+});
+
+describe('See what’s sent', () => {
+  test('shows the batch that waits as it will go, and the last one sent as it went', async () => {
+    const { sharer, bodies, states } = sharing(SHARED);
+    expect(sharer.waiting()).toBeNull();
+    expect(sharer.state().lastSent).toBeNull();
+
+    sharer.recordError('Could not import', new Error('This export is damaged'), '/(tabs)/settings');
+    const waiting = sharer.waiting();
+    expect(sharer.state().lastSent).toBeNull();
+
+    await sharer.flush();
+    expect(bodies).toEqual([waiting]);
+    expect(sharer.waiting()).toBeNull();
+    expect(states.at(-1)?.lastSent).toBe(bodies[0]);
+
+    sharer.shareCrashReports(false);
+    expect(states.at(-1)?.lastSent).toBe(bodies[0]);
+  });
+
+  test('shows a batch the collector could not take as waiting still, not as sent', async () => {
+    const { sharer, collector, bodies } = sharing(SHARED);
+    sharer.recordError('Could not import', new Error('This export is damaged'), '/(tabs)/settings');
+
+    collector.answer = 503;
+    await sharer.flush();
+
+    expect(sharer.waiting()).toBe(bodies[0]);
+    expect(sharer.state().lastSent).toBeNull();
+  });
+
+  test('sends a queue that was kept without a batch id', async () => {
+    const earlier = sharing(SHARED).sharer;
+    earlier.recordError('Could not import', new Error('damaged'), '/(tabs)/settings');
+    const { sharer, sent, states } = sharing({ ...earlier.state(), batchId: null });
+    expect(states).toEqual([]);
+
+    await sharer.flush();
+
+    expect(alerts(sent()[0].events)).toEqual(['Could not import']);
+    expect(batchProblem(sent()[0])).toBeNull();
+  });
+
+  test('keeps a crash recorded before crypto.randomUUID is there, and sends it once it is', async () => {
+    const installed = globalThis.crypto;
+    const { sharer, sent } = sharing(SHARED);
+
+    Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true });
+    try {
+      sharer.recordCrash('fatal', new Error('gone'), '');
+    } finally {
+      Object.defineProperty(globalThis, 'crypto', { value: installed, configurable: true });
+    }
+    expect(sharer.state().queue).toHaveLength(1);
+    expect(sharer.waiting()).toBeNull();
+
+    await sharer.flush();
+    expect(batchProblem(sent()[0])).toBeNull();
+  });
+
+  test('shows the next 200 as waiting once a batch has gone', async () => {
+    const { sharer, bodies } = sharing(SHARED);
+    for (let count = 0; count < 250; count += 1) sharer.recordError('Could not pair', '', '');
+
+    await sharer.flush();
+    const waiting = sharer.waiting();
+    expect(JSON.parse(waiting ?? '').events).toHaveLength(50);
+
+    await sharer.flush();
+    expect(bodies[1]).toBe(waiting);
+  });
+});
+
+describe('Erase all data', () => {
+  test('turns both switches off, deletes what waits and has the ask come again', async () => {
+    const { sharer, asker, collector, bodies, signals } = sharing();
+    asker.answer = 'both';
+    await sharer.askOnce();
+    sharer.recordError('Could not import', new Error('This export is damaged'), '/(tabs)/settings');
+    await sharer.flush();
+    sharer.recordError('Could not export', new Error('No space left'), '/(tabs)/settings');
+
+    collector.during = () => sharer.erase();
+    await sharer.flush();
+    expect(signals[1].aborted).toBe(true);
+    expect(sharer.state()).toEqual(SHARING_OFF);
+
+    await sharer.flush();
+    expect(bodies).toHaveLength(2);
+
+    await sharer.askOnce();
+    expect(asker.timesAsked).toBe(2);
+    sharer.recordCrash('fatal', new Error('gone'), '/(tabs)/(today)');
+    expect(sharer.state().queue[0].fields).toMatchObject({ lastEventNames: [] });
   });
 });
 

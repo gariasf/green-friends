@@ -12,6 +12,14 @@ export default function SettingsStack() {
       }}
     >
       <Stack.Screen name="index" options={{ title: 'Settings' }} />
+      <Stack.Screen
+        name="sent"
+        options={{
+          title: "What's sent",
+          headerLargeTitleEnabled: false,
+          headerShadowVisible: false,
+        }}
+      />
     </Stack>
   );
 }

@@ -25,6 +25,7 @@ async function appBatch(errorCount: number, crashCount = 0): Promise<Envelope> {
         return 204;
       },
     },
+    ask: async () => 'none',
     sender: () => ({
       appVersion: '1.1.0',
       build: '4',

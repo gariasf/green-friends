@@ -2,14 +2,16 @@ import Constants from 'expo-constants';
 import { Directory, File, Paths, UploadType } from 'expo-file-system';
 import { useSegments } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
-import { AppState, Platform, Settings } from 'react-native';
+import { Alert, AppState, Platform, Settings } from 'react-native';
 
 import type { CrashKind, ErrorAlert } from '@/src/core/allowlist';
 import {
+  ASK,
   COLLECTOR_URL,
   SHARING_OFF,
   createSharing,
   localeOf,
+  type Ask,
   type Collector,
   type Sender,
   type SharingState,
@@ -67,10 +69,20 @@ const collector: Collector = {
   },
 };
 
+const ask: Ask = () =>
+  new Promise((resolve) =>
+    Alert.alert(ASK.title, ASK.message, [
+      { text: ASK.answers.both, onPress: () => resolve('both') },
+      { text: ASK.answers.crashReports, onPress: () => resolve('crashReports') },
+      { text: ASK.answers.none, style: 'cancel', onPress: () => resolve('none') },
+    ]),
+  );
+
 const listeners = new Set<() => void>();
 
 export const sharing = createSharing({
   collector,
+  ask,
   sender,
   state: storedState(),
   onState(state) {
@@ -84,8 +96,8 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function useSharesCrashReports(): boolean {
-  return useSyncExternalStore(subscribe, () => sharing.state().crashReportsShared);
+export function useSharingState(): SharingState {
+  return useSyncExternalStore(subscribe, sharing.state);
 }
 
 let screen = '';

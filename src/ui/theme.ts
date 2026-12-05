@@ -116,6 +116,7 @@ export const font = {
   semibold: { fontFamily: NUNITO, fontWeight: '600' },
   bold: { fontFamily: NUNITO, fontWeight: '700' },
   title: { fontFamily: YOUNG_SERIF, fontWeight: '400' },
+  code: { fontFamily: 'Menlo', fontWeight: '400' },
 } as const;
 
 export const text = StyleSheet.create({

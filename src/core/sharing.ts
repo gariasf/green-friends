@@ -17,27 +17,47 @@ import { localDay } from './dates';
 
 export const COLLECTOR_URL = 'https://t.your-green-friends.com';
 
+// The version of ASK's words: changing them takes a new one.
 export const CONSENT_VERSION = 1;
+
+export const ASK = {
+  title: 'Help improve Green Friends?',
+  message:
+    "Share anonymous usage counts and crash reports. They never include your plants' names, notes, photos or anything you type. You can change this anytime in Settings.",
+  answers: { both: 'Share both', crashReports: 'Only crash reports', none: "Don't share" },
+} as const;
 
 const QUEUE_MAX_EVENTS = 500;
 
 const UNSENT_BATCH_ID = '00000000-0000-0000-0000-000000000000';
 
+const CRASH_REPORT_EVENTS: readonly SharedEvent['name'][] = ['error', 'crash'];
+
 export type SharingState = {
+  asked: boolean;
+  usageShared: boolean;
   crashReportsShared: boolean;
   consentVersion: number;
   queue: SharedEvent[];
   batchId: string | null;
+  lastSent: string | null;
 };
 
 export const SHARING_OFF: SharingState = {
+  asked: false,
+  usageShared: false,
   crashReportsShared: false,
   consentVersion: 0,
   queue: [],
   batchId: null,
+  lastSent: null,
 };
 
 export type Collector = { send(batch: string, signal: AbortSignal): Promise<number> };
+
+export type SharingAnswer = 'both' | 'crashReports' | 'none';
+
+export type Ask = () => Promise<SharingAnswer>;
 
 export type Sender = Pick<
   Envelope,
@@ -115,20 +135,26 @@ function thrownFields(error: unknown, screen: string): ThrownFields {
 
 export type Sharing = {
   state(): SharingState;
+  shareUsage(on: boolean): void;
   shareCrashReports(on: boolean): void;
+  askOnce(): Promise<void>;
+  erase(): void;
   recordError(alert: ErrorAlert, error: unknown, screen: string): void;
   recordCrash(kind: CrashKind, error: unknown, screen: string): void;
+  waiting(): string | null;
   flush(): Promise<void>;
 };
 
 export function createSharing({
   collector,
+  ask,
   sender,
   state: initial,
   onState,
   now = () => new Date(),
 }: {
   collector: Collector;
+  ask: Ask;
   sender: () => Sender;
   state: SharingState;
   onState: (state: SharingState) => void;
@@ -137,6 +163,7 @@ export function createSharing({
   let state = initial;
   let sending: Promise<void> | null = null;
   let upload: AbortController | null = null;
+  let asking = false;
   let lastEventNames: SharedEvent['name'][] = [];
 
   const set = (patch: Partial<SharingState>) => {
@@ -153,21 +180,36 @@ export function createSharing({
       events,
     } satisfies Envelope);
 
+  // Hermes has no crypto until the app installs it at boot, after this is created: no id until then.
+  const newBatchId = (): string | null => globalThis.crypto?.randomUUID?.() ?? null;
+
+  // A batch id names each event by its place, so a batch sent twice can be told: new places, new id.
+  const withBatchId = (queue: SharedEvent[]): Pick<SharingState, 'queue' | 'batchId'> => {
+    if (queue.length === 0) return { queue, batchId: null };
+    const placesKept = queue[0] === state.queue[0] && queue.length >= state.queue.length;
+    return { queue, batchId: (placesKept ? state.batchId : null) ?? newBatchId() };
+  };
+
+  const nextBatch = () => state.queue.slice(0, BATCH_MAX_EVENTS);
+
+  const waiting = (): string | null =>
+    state.batchId === null ? null : envelope(nextBatch(), state.batchId);
+
   const send = async () => {
-    const batch = state.queue.slice(0, BATCH_MAX_EVENTS);
-    if (!state.crashReportsShared || batch.length === 0) return;
-    // Kept until the batch lands: sent twice, it carries one id, so its copy can be dropped.
-    const batchId = state.batchId ?? crypto.randomUUID();
-    if (state.batchId === null) set({ batchId });
+    if (state.queue.length > 0 && state.batchId === null) set(withBatchId(state.queue));
+    const batch = nextBatch();
+    const body = waiting();
+    if (body === null || !(state.usageShared || state.crashReportsShared)) return;
     upload = new AbortController();
+    const { signal } = upload;
     let httpStatus: number;
     try {
-      httpStatus = await collector.send(envelope(batch, batchId), upload.signal);
+      httpStatus = await collector.send(body, signal);
     } catch {
       return;
     }
-    if (httpStatus === 408 || httpStatus === 429 || httpStatus >= 500) return;
-    set({ queue: state.queue.filter((event) => !batch.includes(event)), batchId: null });
+    if (signal.aborted || httpStatus === 408 || httpStatus === 429 || httpStatus >= 500) return;
+    set({ ...withBatchId(state.queue.filter((event) => !batch.includes(event))), lastSent: body });
   };
 
   const record = (event: SharedEvent) => {
@@ -175,18 +217,51 @@ export function createSharing({
     while (new TextEncoder().encode(envelope(queue, UNSENT_BATCH_ID)).length > BATCH_MAX_BYTES) {
       queue.shift();
     }
-    // A batch id names each event by its place: once the oldest go, the places are new.
-    set({ queue, batchId: queue[0] === state.queue[0] ? state.batchId : null });
+    set(withBatchId(queue));
     lastEventNames = [...lastEventNames, event.name].slice(-CRASH_MAX_LAST_EVENT_NAMES);
+  };
+
+  const choose = (
+    choice: Partial<Pick<SharingState, 'asked' | 'usageShared' | 'crashReportsShared'>>,
+  ) => {
+    const { usageShared, crashReportsShared } = { ...state, ...choice };
+    const queue = state.queue.filter((event) =>
+      CRASH_REPORT_EVENTS.includes(event.name) ? crashReportsShared : usageShared,
+    );
+    const turnsOn =
+      (usageShared && !state.usageShared) || (crashReportsShared && !state.crashReportsShared);
+    const answersYes = choice.asked === true && (usageShared || crashReportsShared);
+    if (queue.length < state.queue.length) upload?.abort();
+    if (!crashReportsShared) lastEventNames = [];
+    set({
+      ...choice,
+      consentVersion: turnsOn || answersYes ? CONSENT_VERSION : state.consentVersion,
+      ...withBatchId(queue),
+    });
   };
 
   return {
     state: () => state,
-    shareCrashReports(on) {
-      if (on) return set({ crashReportsShared: true, consentVersion: CONSENT_VERSION });
+    shareUsage: (on) => choose({ usageShared: on }),
+    shareCrashReports: (on) => choose({ crashReportsShared: on }),
+    async askOnce() {
+      if (state.asked || asking) return;
+      asking = true;
+      try {
+        const answer = await ask();
+        choose({
+          asked: true,
+          usageShared: answer === 'both',
+          crashReportsShared: answer !== 'none',
+        });
+      } finally {
+        asking = false;
+      }
+    },
+    erase() {
       upload?.abort();
       lastEventNames = [];
-      set({ crashReportsShared: false, queue: [], batchId: null });
+      set(SHARING_OFF);
     },
     recordError(alert, error, screen) {
       if (!state.crashReportsShared) return;
@@ -204,6 +279,7 @@ export function createSharing({
         fields: { kind, ...thrownFields(error, screen), lastEventNames },
       });
     },
+    waiting,
     flush() {
       return (sending ??= Promise.resolve()
         .then(send)

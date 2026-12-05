@@ -60,6 +60,7 @@ import {
 } from '@/src/ui/theme';
 import { useUndoToast } from '@/src/ui/UndoToast';
 import { useAfterWritesOrForeground } from '@/src/ui/useAfterWrites';
+import { sharing } from '@/src/ui/useSharing';
 import { dayLabel, scientificBeneath, tileLine, tileValue, whoseSchedule } from '@/src/ui/words';
 
 export default function PlantScreen() {
@@ -103,6 +104,7 @@ export default function PlantScreen() {
     const event = logCareEvent(db, { plantId: id, type });
     tickHaptic();
     undo.offer(`${CARE_COPY[type].done} ${plant.displayName}`, [event.id]);
+    void sharing.askOnce();
   };
   const onPhoto = !!uri && !pastHero;
 

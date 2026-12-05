@@ -22,6 +22,7 @@ import { PhotoRow, photoFiles, photoUri, usePhotoPicker, useStagedPhoto } from '
 import { scientificBeneath } from '@/src/ui/words';
 import { PickedSpecies, SpeciesSearch } from '@/src/ui/SpeciesPicker';
 import { colors, group, pressedStyle, space, text } from '@/src/ui/theme';
+import { sharing } from '@/src/ui/useSharing';
 
 export default function EditPlantScreen() {
   const { id } = useLocalSearchParams<'/plants/[id]/edit'>();
@@ -66,6 +67,7 @@ export default function EditPlantScreen() {
       if (staged.picked) {
         setPlantPhoto(db, photoFiles, plant.id, staged.picked.prepared, staged.picked.focus);
       }
+      void sharing.askOnce();
       return true;
     } catch (error) {
       alertError('Could not save the plant', error);

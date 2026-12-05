@@ -6,6 +6,7 @@ How the phone's screens are built: navigation, sheets, forms, colours, type, ico
 
 - `app/(tabs)/_layout.tsx` is iOS's tab bar (`NativeTabs` from `expo-router/unstable-native-tabs`, SDK 57) over Today, Garden and Settings, each tab a Stack of its own under a large title.
 - Everything else (a Plant screen, its sheets, Edit plant, Archived, New plant) lives in the root Stack above the tabs. Its back buttons are chevrons only (`headerBackButtonDisplayMode: 'minimal'`); otherwise a screen over the tabs is labelled "(tabs)".
+- See what's sent is the one screen pushed inside a tab's own Stack, Settings': the tab bar stays, and its back button reads Settings.
 - A tab's screen is a ScrollView first of all, with `contentInsetAdjustmentBehavior="automatic"`, so the large title collapses as it scrolls and a tap on the tab scrolls back up. NativeTabs' scroll-to-top doesn't work with FlatList.
 - Settings is `@expo/ui`'s SwiftUI `Form` instead, in a `Host` filling the screen. UIKit and react-native-screens find a scroll view down the chain of first subviews, and there they reach the Form's collection view as they reach a ScrollView's (checked with lldb on #28), so its large title and scroll-to-top work the same.
 - NativeTabs gives each tab a `SafeAreaProvider` of its own, so inside a tab `useSafeAreaInsets().bottom` already clears the tab bar.
@@ -84,6 +85,7 @@ Nunito Sans for the text, Young Serif for the titles, embedded by expo-font's co
 - `font.*` holds the faces as family plus weight plus style. React Native finds a face by all three, and a PostScript name as the family falls back to the regular face and drops the italic.
 - `text.*` holds the six steps, each with its colour. `headerFonts` goes in every Stack's `screenOptions`.
 - No screen sets `fontWeight` or `fontFamily` itself; it spreads `text.*` or `font.*`.
+- `font.code` is iOS's Menlo, for raw JSON only (See what's sent).
 - Sizes are the Web view's where they can be (28, 22, 15, 13), in set B's weights (ticket #54): SemiBold 600 for what stands out, Regular 400 for the rest.
 
 | Step        | Size | Face        | Use                                                                                                                                 |

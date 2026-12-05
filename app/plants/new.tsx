@@ -28,6 +28,7 @@ import { scientificBeneath } from '@/src/ui/words';
 import { PickedSpecies, SpeciesSearch } from '@/src/ui/SpeciesPicker';
 import { colors, group, pressedStyle, space, text } from '@/src/ui/theme';
 import { useIdentify, type IdentifyState } from '@/src/ui/useIdentify';
+import { sharing } from '@/src/ui/useSharing';
 
 const LAST_DONE_LABEL: Record<CareType, string> = {
   water: 'When did you last water it?',
@@ -78,10 +79,14 @@ export default function NewPlantScreen() {
       if (picked) setPlantPhoto(db, photoFiles, plant.id, picked.prepared, picked.focus);
     } catch (error) {
       // The plant is in: leaving keeps it from being added twice.
-      alertError('Plant added without its photo', error, leave);
+      alertError('Plant added without its photo', error, () => {
+        leave();
+        void sharing.askOnce();
+      });
       return;
     }
     leave();
+    void sharing.askOnce();
   };
 
   const addWithoutSpecies = () => setOwnSchedule(true);

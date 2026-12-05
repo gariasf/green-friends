@@ -29,6 +29,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import Constants from 'expo-constants';
 import { Directory, File, Paths } from 'expo-file-system';
+import { router } from 'expo-router';
 import { shareAsync } from 'expo-sharing';
 import { useEffect, useRef, useState } from 'react';
 import { ActionSheetIOS, Alert, AppState, Linking, StyleSheet } from 'react-native';
@@ -49,7 +50,7 @@ import { alertError } from '@/src/ui/Form';
 import { photoFiles } from '@/src/ui/Photo';
 import { colors } from '@/src/ui/theme';
 import { NOTIFICATIONS_OFF, useDigestProblem } from '@/src/ui/useDigests';
-import { sharing, useSharesCrashReports } from '@/src/ui/useSharing';
+import { sharing, useSharingState } from '@/src/ui/useSharing';
 import {
   pairingLink,
   resetSync,
@@ -105,7 +106,7 @@ export default function SettingsScreen() {
   const save = (patch: SettingsPatch) => setSettings(updateSettings(db, patch));
 
   const digestProblem = useDigestProblem();
-  const sharesCrashReports = useSharesCrashReports();
+  const shared = useSharingState();
   const syncStatus = useSyncStatus();
   const link = syncStatus.on ? pairingLink() : null;
   const [now, setNow] = useState(() => new Date());
@@ -231,6 +232,7 @@ export default function SettingsScreen() {
           onPress: () => {
             try {
               eraseAllData(db, photoFiles);
+              sharing.erase();
             } catch (error) {
               alertError('Could not erase all data', error);
             }
@@ -391,11 +393,13 @@ export default function SettingsScreen() {
             </Text>
           }
         >
+          <Toggle label="Share usage" isOn={shared.usageShared} onIsOnChange={sharing.shareUsage} />
           <Toggle
             label="Share crash reports"
-            isOn={sharesCrashReports}
+            isOn={shared.crashReportsShared}
             onIsOnChange={sharing.shareCrashReports}
           />
+          <Button label="See what's sent" onPress={() => router.push('/settings/sent')} />
         </Section>
 
         <Section
