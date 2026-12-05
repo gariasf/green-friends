@@ -1,4 +1,4 @@
-import { RELAY_URL, SNAPSHOT_LAYOUT, deriveSyncKeys } from '../../src/core/sync';
+import { RELAY_URL, RelayError, SNAPSHOT_LAYOUT, deriveSyncKeys } from '../../src/core/sync';
 
 const sha256 = async (bytes: Uint8Array<ArrayBuffer>) =>
   new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -10,7 +10,9 @@ const sha256 = async (bytes: Uint8Array<ArrayBuffer>) =>
  * simple and needs no CORS preflight, which the relay doesn't answer.
  */
 const fresh = (method: 'GET' | 'HEAD') => (url: string) =>
-  fetch(`${url}?at=${Date.now()}`, { method });
+  fetch(`${url}?at=${Date.now()}`, { method }).catch(() => {
+    throw new Error('No connection.');
+  });
 
 /**
  * The garden's latest Snapshot, opened into its Export, when the relay took it and which upload it
@@ -24,7 +26,7 @@ export async function loadSnapshot(
   const { gardenId, encryptionKey } = await deriveSyncKeys(key, sha256);
   const response = await get(`${RELAY_URL}/gardens/${gardenId}`);
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`The relay answered HTTP ${response.status}`);
+  if (!response.ok) throw new RelayError(response.status);
   // The relay always dates a Snapshot; without a date, the page says none rather than a wrong one.
   const lastModified = response.headers.get('Last-Modified');
   const takenAt = lastModified ? new Date(lastModified) : null;
@@ -53,7 +55,7 @@ export async function snapshotVersion(
   const { gardenId } = await deriveSyncKeys(key, sha256);
   const response = await head(`${RELAY_URL}/gardens/${gardenId}`);
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`The relay answered HTTP ${response.status}`);
+  if (!response.ok) throw new RelayError(response.status);
   return versionOf(response);
 }
 

@@ -12,7 +12,7 @@ import {
 } from '../../src/core/care';
 import { readCareGuide } from '../../src/core/careGuide';
 import { listCareEvents, type CareEvent } from '../../src/core/careLog';
-import { localDay, localNoon, shiftDays } from '../../src/core/dates';
+import { localNoon, shiftDays } from '../../src/core/dates';
 import {
   CARE_TYPES,
   getPlant,
@@ -59,16 +59,21 @@ import { planDays } from './plan';
 /** A photo's address in this page, by its filename; none for a plant without one. */
 export type PhotoUrl = (filename: string | null) => string | undefined;
 
-// ponytail: the day is the one the screen was drawn on; left open past midnight, Today shows
-// yesterday until the next navigation, as the phone's does until the next write.
 /**
  * Today (spec #72, #76): the browser's day, then how many plants need you as the heading over each
  * plant that Needs Attention, a card with what is Due or Overdue and by how much, then Coming up,
  * two weeks from this week's Monday as a calendar. Read-only, so a plant opens its page rather
  * than logging care.
  */
-export function Today({ garden, photoUrl }: { garden: Garden; photoUrl: PhotoUrl }) {
-  const today = localDay(new Date());
+export function Today({
+  garden,
+  photoUrl,
+  today,
+}: {
+  garden: Garden;
+  photoUrl: PhotoUrl;
+  today: string;
+}) {
   const inCare = useMemo(() => evaluateCare(garden.db, today), [garden, today]);
   const plants = inCare.filter(needsAttention);
   // Weeks start on Monday.
@@ -137,6 +142,9 @@ export function Today({ garden, photoUrl }: { garden: Garden; photoUrl: PhotoUrl
   );
 }
 
+/** Which plants the Garden shows: kept by the shell, so a plant's page and back loses neither. */
+export type GardenFilter = { show: 'all' | 'needYou'; query: string };
+
 const SIZES = { S: '9rem', M: '13rem', L: '18rem' } as const;
 type Size = keyof typeof SIZES;
 const SIZE_KEY = 'garden-photo-size';
@@ -156,15 +164,24 @@ function storedSize(): Size {
  * square photos across the window (spec #61), each over what's Due or Overdue, or its next care;
  * above it, All | Needs you, a search by name (`/` to reach it) and the photos' size.
  */
-export function GardenPage({ garden, photoUrl }: { garden: Garden; photoUrl: PhotoUrl }) {
-  // The day the screen was drawn on, as Today's.
-  const today = localDay(new Date());
+export function GardenPage({
+  garden,
+  photoUrl,
+  today,
+  filter,
+  onFilter,
+}: {
+  garden: Garden;
+  photoUrl: PhotoUrl;
+  today: string;
+  filter: GardenFilter;
+  onFilter: (filter: GardenFilter) => void;
+}) {
   const plants = useMemo(() => {
     const care = new Map(evaluateCare(garden.db, today).map((plant) => [plant.id, plant]));
     return listPlants(garden.db).flatMap((plant) => care.get(plant.id) ?? []);
   }, [garden, today]);
-  const [show, setShow] = useState<'all' | 'needYou'>('all');
-  const [query, setQuery] = useState('');
+  const { show, query } = filter;
   const [size, setSize] = useState<Size>(storedSize);
   const search = useRef<HTMLInputElement>(null);
 
@@ -212,7 +229,7 @@ export function GardenPage({ garden, photoUrl }: { garden: Garden; photoUrl: Pho
                 ['needYou', `${NEEDS_YOU} · ${needYou.length}`],
               ]}
               value={show}
-              onChange={setShow}
+              onChange={(next) => onFilter({ ...filter, show: next })}
             />
             <label className="search">
               <MagnifyingGlassIcon size={16} aria-hidden="true" />
@@ -223,7 +240,7 @@ export function GardenPage({ garden, photoUrl }: { garden: Garden; photoUrl: Pho
                 aria-label={SEARCH_PLANTS}
                 aria-keyshortcuts="/"
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => onFilter({ ...filter, query: event.target.value })}
                 onKeyDown={(event) => event.key === 'Escape' && event.currentTarget.blur()}
               />
               <kbd aria-hidden="true">/</kbd>
@@ -282,13 +299,14 @@ export function PlantDetail({
   id,
   view,
   photoUrl,
+  today,
 }: {
   garden: Garden;
   id: string;
   view: PlantView;
   photoUrl: PhotoUrl;
+  today: string;
 }) {
-  const today = localDay(new Date());
   const plant = useMemo(() => {
     const care = evaluateCare(garden.db, today).find((candidate) => candidate.id === id);
     if (!care) return undefined;

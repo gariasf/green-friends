@@ -49,7 +49,21 @@ test("an Export opened through sql.js lists the phone's plants, with their photo
   expect(listPlants(garden.db)).toEqual(phone.plants);
   expect(phone.plants.map((plant) => plant.focus)).toContainEqual({ x: 0.4, y: 0.3, aspect: 0.75 });
   const [photo] = phone.plants.flatMap((plant) => plant.photo ?? []);
-  expect(new TextDecoder().decode(garden.photo(photo))).toBe('file:///cache/monty.jpg');
+  const url = garden.photoUrl(photo) ?? '';
+  expect(await (await fetch(url)).text()).toBe('file:///cache/monty.jpg');
+  expect(garden.photoUrl(photo)).toBe(url);
+  expect(garden.photoUrl(null)).toBeUndefined();
+});
+
+test("a closed Garden's photo addresses lead nowhere", async () => {
+  const phone = phoneExport();
+  const garden = openGarden(await initSqlJs(), phone.zip);
+  const [photo] = phone.plants.flatMap((plant) => plant.photo ?? []);
+  const url = garden.photoUrl(photo) ?? '';
+
+  garden.close();
+
+  await expect(fetch(url)).rejects.toThrow();
 });
 
 test("the Web view's Today is the phone's, day after day", async () => {

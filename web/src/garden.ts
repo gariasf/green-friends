@@ -1,5 +1,5 @@
 import { drizzle } from 'drizzle-orm/sql-js';
-import type { SqlJsStatic } from 'sql.js';
+import type { Database, SqlJsStatic } from 'sql.js';
 
 import species from '../../assets/species.json';
 import { importExport } from '../../src/core/import';
@@ -10,10 +10,14 @@ import * as schema from '../../src/db/schema';
 import type { Db } from '../../src/db/types';
 
 /**
- * A Snapshot's Garden, opened in the browser: the database the core reads, and the photos' bytes.
- * `close` frees its database once a newer Snapshot's Garden has taken its place (spec #99).
+ * A Snapshot's Garden, opened in the browser: the database the core reads, and each photo's address
+ * in this page. `close` frees both once a newer Snapshot's Garden has taken its place (spec #99).
  */
-export type Garden = { db: Db; photo(filename: string): Uint8Array | undefined; close(): void };
+export type Garden = {
+  db: Db;
+  photoUrl: (filename: string | null) => string | undefined;
+  close(): void;
+};
 
 /**
  * Opens the Export in `zip` as the phone would import it (spec #35): into an in-memory SQLite,
@@ -23,26 +27,16 @@ export type Garden = { db: Db; photo(filename: string): Uint8Array | undefined; 
 export function openGarden(SQL: SqlJsStatic, zip: Uint8Array): Garden {
   const { database, db } = newGardenDatabase(SQL);
   const photos = new Map<string, Uint8Array>();
-  const files: PhotoFiles = {
-    store: () => {
-      throw new Error('The Web view takes no new photos');
-    },
-    write: (filename, bytes) => void photos.set(filename, bytes),
-    read: (filename) => {
-      const bytes = photos.get(filename);
-      if (!bytes) throw new Error(`No file ${filename}`);
-      return bytes;
-    },
-    remove: (filename) => void photos.delete(filename),
-    removeAll: () => photos.clear(),
-  };
   const scratch = new SQL.Database();
   try {
-    importExport(db, files, drizzle(scratch, { schema }), zip);
+    importExport(db, photoFilesIn(photos), drizzle(scratch, { schema }), zip);
+  } catch (error) {
+    database.close();
+    throw error;
   } finally {
     scratch.close();
   }
-  return { db, photo: (filename) => photos.get(filename), close: () => database.close() };
+  return gardenOver(database, db, photos);
 }
 
 /** An empty in-memory Garden database: migrated and seeded with the bundled catalog. */
@@ -52,4 +46,49 @@ export function newGardenDatabase(SQL: SqlJsStatic) {
   migrate(db);
   seedSpecies(db, species as SpeciesDataset);
   return { database, db };
+}
+
+/** The core's photo folder held in `stored`; `store` moves a photo in from `sources`. */
+export function photoFilesIn(
+  stored: Map<string, Uint8Array>,
+  sources: ReadonlyMap<string, Uint8Array> = new Map(),
+): PhotoFiles {
+  return {
+    store: (source, filename) => {
+      const bytes = sources.get(source);
+      if (!bytes) throw new Error(`No photo ${source} to store`);
+      stored.set(filename, bytes);
+    },
+    write: (filename, bytes) => void stored.set(filename, bytes),
+    read: (filename) => {
+      const bytes = stored.get(filename);
+      if (!bytes) throw new Error(`No file ${filename}`);
+      return bytes;
+    },
+    remove: (filename) => void stored.delete(filename),
+    removeAll: () => stored.clear(),
+  };
+}
+
+export function gardenOver(database: Database, db: Db, photos: Map<string, Uint8Array>): Garden {
+  const urls = new Map<string, string>();
+  return {
+    db,
+    photoUrl: (filename) => {
+      const bytes = filename ? photos.get(filename) : undefined;
+      if (!filename || !bytes) return undefined;
+      const kept = urls.get(filename);
+      if (kept) return kept;
+      // Unzipped by fflate into a plain ArrayBuffer, never a shared one.
+      const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' });
+      const url = URL.createObjectURL(blob);
+      urls.set(filename, url);
+      return url;
+    },
+    close: () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+      database.close();
+    },
+  };
 }

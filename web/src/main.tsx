@@ -10,6 +10,8 @@ import '@fontsource/young-serif';
 import { App } from './App';
 import './app.css';
 
+history.scrollRestoration = 'manual';
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

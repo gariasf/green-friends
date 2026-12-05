@@ -24,5 +24,6 @@ test('a sample photo handed in shows on its plant', async () => {
   const garden = openSampleGarden(await initSqlJs(), new Map([['monty.jpg', bytes]]));
 
   const monty = listPlants(garden.db).find((plant) => plant.displayName === 'Monty');
-  expect(monty?.photo && garden.photo(monty.photo)).toEqual(bytes);
+  const url = garden.photoUrl(monty?.photo ?? null) ?? '';
+  expect(new Uint8Array(await (await fetch(url)).arrayBuffer())).toEqual(bytes);
 });
