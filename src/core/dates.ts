@@ -46,6 +46,6 @@ function utcMidnight(day: string): number {
   return Date.UTC(year, month - 1, date);
 }
 
-function pad(n: number): string {
-  return String(n).padStart(2, '0');
+function pad(value: number): string {
+  return String(value).padStart(2, '0');
 }

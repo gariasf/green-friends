@@ -88,7 +88,7 @@ export function forecastCare(db: Db): (day: string) => PlantCare[] {
         restsInSummer: species?.restsInSummer ?? false,
       };
     })
-    .sort((a, b) => a.plant.displayName.localeCompare(b.plant.displayName));
+    .sort((first, second) => first.plant.displayName.localeCompare(second.plant.displayName));
 
   return (day) => {
     if (!isCalendarDay(day)) throw new Error(`Not a calendar day: ${day}`);
@@ -103,7 +103,7 @@ export function forecastCare(db: Db): (day: string) => PlantCare[] {
         const evaluated: PlantCare = { ...plant, care };
         return { evaluated, worst: worstOverdue(evaluated) };
       })
-      .sort((a, b) => b.worst - a.worst)
+      .sort((first, second) => second.worst - first.worst)
       .map(({ evaluated }) => evaluated);
   };
 }
@@ -136,7 +136,7 @@ export function nextCare(plant: PlantCare, today: string): NextCare | null {
       default:
         return [{ type, on: status.dueOn, paused: false }];
     }
-  }).sort((a, b) => a.on.localeCompare(b.on));
+  }).sort((first, second) => first.on.localeCompare(second.on));
   if (coming.length === 0) return null;
   const [{ type, on, paused }] = coming;
   return { type, days: daysBetween(today, on), paused };

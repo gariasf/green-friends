@@ -21,7 +21,11 @@ export function planDigests(db: Db, now: Date = new Date(), shownToday = false):
   // fine while nobody retimes it daily.
   let day = !shownToday && localTime(now) < time ? today : shiftDays(today, 1);
   const digests: Digest[] = [];
-  for (let n = 0; n < HORIZON_DAYS && digests.length < DIGEST_CAP; n++, day = shiftDays(day, 1)) {
+  for (
+    let ahead = 0;
+    ahead < HORIZON_DAYS && digests.length < DIGEST_CAP;
+    ahead++, day = shiftDays(day, 1)
+  ) {
     const displayNames = careOn(day)
       .filter(needsAttention)
       .map((plant) => plant.displayName);

@@ -342,7 +342,7 @@ describe('Import', () => {
     test('an older one comes forward through the migrations', async () => {
       const phone = device();
       plantGarden(phone);
-      const v3 = spoiled(await exportOf(phone), (json, files) => {
+      const atVersion3 = spoiled(await exportOf(phone), (json, files) => {
         json.schema_version = 3;
         delete json.photos;
         for (const plant of json.plants) delete plant.archived_at;
@@ -350,7 +350,7 @@ describe('Import', () => {
       });
       const fresh = device();
 
-      importInto(fresh, v3);
+      importInto(fresh, atVersion3);
 
       expect(contents(fresh)).toEqual({
         ...contents(phone),
@@ -364,7 +364,7 @@ describe('Import', () => {
   test('one from before Focal points brings its photos in framed on their centre', async () => {
     const phone = device();
     plantGarden(phone);
-    const v7 = spoiled(await exportOf(phone), (json) => {
+    const atVersion7 = spoiled(await exportOf(phone), (json) => {
       json.schema_version = 7;
       for (const photo of json.photos) {
         delete photo.focus_x;
@@ -374,7 +374,7 @@ describe('Import', () => {
     });
     const fresh = device();
 
-    importInto(fresh, v7);
+    importInto(fresh, atVersion7);
 
     expect(contents(fresh)).toEqual({
       ...contents(phone),

@@ -49,7 +49,9 @@ describe('species catalog', () => {
     const catalog = listSpecies(db);
     expect(catalog.length).toBeGreaterThanOrEqual(450);
     expect(catalog).toContainEqual(monstera(7));
-    expect(new Set(catalog.map((s) => s.toxicToPets))).toEqual(new Set([true, false, null]));
+    expect(new Set(catalog.map((entry) => entry.toxicToPets))).toEqual(
+      new Set([true, false, null]),
+    );
     expect(getSpeciesDatasetVersion(db)).toBe(bundled.version);
   });
 
@@ -99,7 +101,7 @@ describe('species catalog', () => {
 });
 
 describe('searching the catalog', () => {
-  const colloquialNames = (found: Species[]) => found.map((s) => s.colloquialName);
+  const colloquialNames = (found: Species[]) => found.map((entry) => entry.colloquialName);
   const catalogOf = (...names: [string, string][]) => {
     const db = openTestDb();
     seedSpecies(db, {

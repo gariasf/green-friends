@@ -55,10 +55,11 @@ export function logCareEvent(db: Db, input: NewCareEvent, now: Date = new Date()
     event.type === 'repot' &&
     (potSizeCm !== null || soil !== null) &&
     event.occurredOn >= newestRepotDay(db, plant.id);
-  db.transaction((tx) => {
-    tx.insert(careEvents).values(event).run();
+  db.transaction((transaction) => {
+    transaction.insert(careEvents).values(event).run();
     if (setsCurrentPot) {
-      tx.update(plants)
+      transaction
+        .update(plants)
         .set({
           potSizeCm: potSizeCm ?? plant.potSizeCm,
           soil: soil ?? plant.soil,

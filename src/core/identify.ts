@@ -22,22 +22,22 @@ export const MAX_SUGGESTIONS = 3;
 
 export function suggestSpecies(candidates: IdentifyCandidate[], index: SpeciesIndex): Suggestion[] {
   const suggestions = new Map<string, Suggestion & { score: number }>();
-  for (const c of candidates) {
-    if (c.score < MAYBE_SCORE) continue;
+  for (const candidate of candidates) {
+    if (candidate.score < MAYBE_SCORE) continue;
     const speciesId =
-      (c.gbif !== null ? index.gbif[String(c.gbif)] : undefined) ??
-      index.names[foldName(c.name)] ??
-      index.names[foldName(c.genus)];
+      (candidate.gbif !== null ? index.gbif[String(candidate.gbif)] : undefined) ??
+      index.names[foldName(candidate.name)] ??
+      index.names[foldName(candidate.genus)];
     const known = speciesId ? suggestions.get(speciesId) : undefined;
-    if (!speciesId || (known && known.score >= c.score)) continue;
+    if (!speciesId || (known && known.score >= candidate.score)) continue;
     suggestions.set(speciesId, {
       speciesId,
-      confidence: c.score >= LIKELY_SCORE ? 'likely' : 'maybe',
-      score: c.score,
+      confidence: candidate.score >= LIKELY_SCORE ? 'likely' : 'maybe',
+      score: candidate.score,
     });
   }
   return [...suggestions.values()]
-    .sort((a, b) => b.score - a.score)
+    .sort((first, second) => second.score - first.score)
     .slice(0, MAX_SUGGESTIONS)
     .map(({ speciesId, confidence }) => ({ speciesId, confidence }));
 }
