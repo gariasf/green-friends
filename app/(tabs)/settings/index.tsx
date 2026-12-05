@@ -31,7 +31,7 @@ import Constants from 'expo-constants';
 import { Directory, File, Paths } from 'expo-file-system';
 import { shareAsync } from 'expo-sharing';
 import { useEffect, useRef, useState } from 'react';
-import { ActionSheetIOS, Alert, AppState, StyleSheet } from 'react-native';
+import { ActionSheetIOS, Alert, AppState, Linking, StyleSheet } from 'react-native';
 
 import { shareExport, type ShareSheet } from '@/src/core/export';
 import { importExport } from '@/src/core/import';
@@ -47,6 +47,7 @@ import { db, withScratchDb } from '@/src/db/client';
 import { alertError } from '@/src/ui/Form';
 import { photoFiles } from '@/src/ui/Photo';
 import { colors } from '@/src/ui/theme';
+import { NOTIFICATIONS_OFF, useDigestProblem } from '@/src/ui/useDigests';
 import {
   HAS_APP_TOKEN,
   pairingLink,
@@ -119,6 +120,7 @@ export default function SettingsScreen() {
   const [catalogVersion] = useState(() => getSpeciesDatasetVersion(db));
   const save = (patch: SettingsPatch) => setSettings(updateSettings(db, patch));
 
+  const digestProblem = useDigestProblem();
   const syncStatus = useSyncStatus();
   const link = syncStatus.on ? pairingLink() : null;
   // Last synced is relative to now: read again every half minute while Sync is on, and at once
@@ -300,6 +302,12 @@ export default function SettingsScreen() {
             onDateChange={(time) => save({ digestTime: time.toISOString().slice(11, 16) })}
             modifiers={[datePickerStyle('compact'), environment('timeZone', 'UTC')]}
           />
+          {digestProblem !== null && (
+            <Text modifiers={[foregroundStyle(colors.caution)]}>{digestProblem}</Text>
+          )}
+          {digestProblem === NOTIFICATIONS_OFF && (
+            <Button label="Open Settings" onPress={() => void Linking.openSettings()} />
+          )}
         </Section>
 
         {/* Only a build carrying the app token syncs: the App Store build has no Sync (ADR-0012). */}

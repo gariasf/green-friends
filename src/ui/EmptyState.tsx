@@ -1,3 +1,4 @@
+import type { ErrorBoundaryProps } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { TextButton } from '@/src/ui/Form';
@@ -39,7 +40,22 @@ export function EmptyState({
   );
 }
 
+export function ScreenFailure({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <View style={styles.failure}>
+      <EmptyState
+        symbol="symptom"
+        title="Green Friends hit a problem"
+        line={error.message}
+        action={{ label: 'Try again', onPress: () => void retry() }}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  // flexGrow, not flex: a sheet sized to its content would give flex: 1 no height.
+  failure: { flexGrow: 1, justifyContent: 'center' },
   empty: { alignItems: 'center', gap: space.s, padding: space.xxxl },
   title: { ...text.title2, textAlign: 'center' },
   line: { ...text.subheadline, textAlign: 'center' },
