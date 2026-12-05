@@ -57,7 +57,9 @@ npm run collector:deploy              # wrangler deploy, by hand (no CI deploys)
 
 - `wrangler deploy` makes the custom domain itself, the DNS record and the certificate, from `routes` in `collector/wrangler.toml`.
 - **Only the zone's hostname serves it** (`workers_dev = false`, `preview_urls = false`), so every request passes the zone's WAF first.
-- **The WAF rule.** The zone's one free rate-limiting rule covers `t.your-green-friends.com`. It's set in the dashboard, under Security, since Wrangler's login can't edit rulesets.
+- **The WAF rule.** The zone's one free rate-limiting rule is the collector's: requests whose path is `/v1/batch`, 10 in 10 seconds from one IP, then blocked for 10 seconds. The free plan matches a rate-limiting rule on the path only, never the hostname, and nothing else in the zone serves that path. It's set in the dashboard, under Security → Security rules, since Wrangler's login can't edit rulesets.
+- **Check the rule from outside:** 16 quick `POST`s of `{}` get 400 from the Worker, then 429 with the body `error code: 1015` from the edge. The Worker's own 429 has no body.
+- **Any other path or method on the hostname still reaches the Worker,** which answers 404 or 405 before its limiter. A free custom rule that blocks all but `POST /v1/batch` on the hostname would stop those at the edge; there is none.
 - **Check a deploy from outside** with `curl`: a `GET` is 405, a body that isn't a batch 400, one over 64 KB 413. Cloudflare's edge hands the Worker a `Content-Length` even for a chunked body, so the deployed Worker answers that with 413 or 400; 411 shows against `wrangler dev` only.
 - **Check that logs are off** in the API's list of the account's Workers (`GET /accounts/<account id>/workers/scripts`): the collector's `observability` is `null` and its `logpush` is `false`. A Worker that logs has `observability.enabled: true` there.
 - **Read what arrived** with the Analytics Engine SQL API: `POST /accounts/<account id>/analytics_engine/sql`, the query as the body, `FROM green_friends_events`. Wrangler's own login can call both.
