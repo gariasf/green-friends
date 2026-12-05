@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { findFocus } from '@/modules/photo-focus';
 import {
-  framePosition,
+  coverFrame,
   photosWithoutFocus,
   setPhotoFocus,
   type Focus,
@@ -356,18 +356,7 @@ function deleteIfThere(file: File): void {
  */
 export function coverStyle(focus: Focus | null, width: number, height: number): ImageStyle {
   if (!focus) return StyleSheet.absoluteFill;
-  const frame = width / height;
-  const wide = focus.aspect > frame;
-  const w = wide ? height * focus.aspect : width;
-  const h = wide ? height : width / focus.aspect;
-  const { x, y } = framePosition(focus, frame);
-  return {
-    position: 'absolute',
-    width: w,
-    height: h,
-    left: (width - w) * x,
-    top: (height - h) * y,
-  };
+  return { position: 'absolute', ...coverFrame(focus, width, height) };
 }
 
 /**

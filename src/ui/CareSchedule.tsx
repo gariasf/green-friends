@@ -3,32 +3,21 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { plantSeasonOn } from '@/src/core/care';
 import { localDay } from '@/src/core/dates';
-import {
-  CARE_TYPES,
-  hasOverride,
-  SEASONAL,
-  type CareSchedule,
-  type CareType,
-} from '@/src/core/plants';
+import { CARE_TYPES, hasOverride, type CareSchedule, type CareType } from '@/src/core/plants';
 import { db } from '@/src/db/client';
 import { CARE_COPY, CareSymbol } from '@/src/ui/CareEvent';
-import { Field, optionalNumber, Segmented, wholeNumber } from '@/src/ui/Form';
+import { Field, Segmented } from '@/src/ui/Form';
+import {
+  intervals,
+  optionalNumber,
+  scheduleProblem,
+  startingSchedule,
+  wholeNumber,
+  type CareTypeForm,
+} from '@/src/ui/formInput';
 import { Icon } from '@/src/ui/Icon';
 import { colors, font, pressedStyle, space, text } from '@/src/ui/theme';
-import {
-  everyLine,
-  isAllYear,
-  NO_SCHEDULE_LINE,
-  PAUSED,
-  plural,
-  scheduleLine,
-} from '@/src/ui/words';
-
-/**
- * One care type's schedule as the form holds it: an Override while `own`, else the Species
- * default. `growing` is the Growing interval, or repotting's only one, in months (ADR-0003).
- */
-type CareTypeForm = { own: boolean; growing: string; dormant: string };
+import { defaultScheduleLine, isAllYear, PAUSED, plural } from '@/src/ui/words';
 
 /**
  * A plant's care schedule as Edit plant, and New plant without a Species, set it (spec #22): per
@@ -84,27 +73,6 @@ export function useCareSchedule(plant: CareSchedule, defaults: CareSchedule | nu
   };
 }
 
-/**
- * Why an own schedule can't be saved yet, or null: a Growing interval (repotting's only one) is a
- * whole number, 1 or more, since a blank one would clear the Override (ADR-0003); a Dormant one is
- * that or blank, for Paused. The core checks the same, in its own words.
- */
-function scheduleProblem(form: Record<CareType, CareTypeForm>, orPick: string): string | null {
-  for (const type of CARE_TYPES) {
-    const { own, growing, dormant } = form[type];
-    if (!own) continue;
-    const { label } = CARE_COPY[type];
-    if (!growing.trim()) return `${label}: enter how often, or pick ${orPick}.`;
-    if (!wholeNumber(growing)) {
-      return `${label}: enter whole ${type === 'repot' ? 'months' : 'days'}, 1 or more.`;
-    }
-    if (dormant.trim() && !wholeNumber(dormant)) {
-      return `${label}: enter whole days for the Dormant season, or leave it blank.`;
-    }
-  }
-  return null;
-}
-
 function CareTypeSchedule({
   type,
   value,
@@ -136,7 +104,7 @@ function CareTypeSchedule({
       />
       {!value.own && (
         <Text lineBreakStrategyIOS="standard" style={text.subheadline}>
-          {describeDefault(type, defaults, allYear)}
+          {defaultScheduleLine(type, defaults, allYear)}
         </Text>
       )}
       {value.own && type === 'repot' && (
@@ -196,41 +164,6 @@ function CareTypeSchedule({
       )}
     </View>
   );
-}
-
-/** Where the form starts: each care type's Override where one is set, else blank until switched on. */
-function startingSchedule(plant: CareSchedule): Record<CareType, CareTypeForm> {
-  const start = (type: CareType): CareTypeForm => {
-    const own = hasOverride(plant, type);
-    return { own, ...intervals(type, own ? plant : null) };
-  };
-  return { water: start('water'), fertilize: start('fertilize'), repot: start('repot') };
-}
-
-/** A care type's intervals in `source`, as the form holds them. */
-function intervals(type: CareType, source: CareSchedule | null) {
-  const asText = (value: number | null | undefined) => value?.toString() ?? '';
-  if (type === 'repot') return { growing: asText(source?.repottingMonths), dormant: '' };
-  const { growing, dormant } = SEASONAL[type];
-  return { growing: asText(source?.[growing]), dormant: asText(source?.[dormant]) };
-}
-
-/**
- * A care type's Species default in words, as the Care Guide says it ("Every 7 days, every 14 days
- * in the Dormant season."); a plant with no Species has none.
- */
-function describeDefault(type: CareType, defaults: CareSchedule | null, allYear: boolean): string {
-  if (type === 'repot') {
-    const months = defaults?.repottingMonths ?? null;
-    return `${months === null ? NO_SCHEDULE_LINE : everyLine(months, 'month')}.`;
-  }
-  const growing = defaults?.[SEASONAL[type].growing] ?? null;
-  if (growing === null) return `${NO_SCHEDULE_LINE}.`;
-  const line = scheduleLine(
-    { growing, dormant: defaults?.[SEASONAL[type].dormant] ?? null },
-    allYear,
-  );
-  return `${line[0].toUpperCase()}${line.slice(1)}.`;
 }
 
 const styles = StyleSheet.create({

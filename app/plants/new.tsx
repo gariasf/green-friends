@@ -18,12 +18,11 @@ import {
   alertError,
   confirmItem,
   Field,
-  optionalNumber,
-  potSizeProblem,
   TextButton,
   useConfirmDiscard,
   WhenPicker,
 } from '@/src/ui/Form';
+import { optionalNumber, potSizeProblem } from '@/src/ui/formInput';
 import { PhotoRow, photoFiles, usePhotoPicker, useStagedPhoto, type Picked } from '@/src/ui/Photo';
 import { scientificBeneath } from '@/src/ui/words';
 import { PickedSpecies, SpeciesSearch } from '@/src/ui/SpeciesPicker';

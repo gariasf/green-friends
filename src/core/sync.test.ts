@@ -17,6 +17,7 @@ import {
   createSync,
   deriveSyncKeys,
   fromBase64url,
+  statusAtLaunch,
   syncNeedsOwner,
   toBase64url,
   type SyncKeys,
@@ -488,6 +489,30 @@ describe('Reset sync', () => {
     await expect(syncer.reset(newKey)).rejects.toThrow('Network request failed');
 
     expect(calls).toEqual(['remove garden token']);
+  });
+});
+
+describe("Sync's status at launch", () => {
+  const SYNCED = { on: true, syncedAt: '2026-09-23T20:00:00.000Z' };
+
+  test('is as the phone last kept it, with what a newer app added filled in', () => {
+    expect(statusAtLaunch(SYNCED, true)).toEqual({ ...SYNC_OFF, ...SYNCED });
+  });
+
+  test('is off without the key, as after a restore to a new phone', () => {
+    expect(statusAtLaunch(SYNCED, false)).toEqual(SYNC_OFF);
+  });
+
+  test('is off when nothing readable was kept', () => {
+    expect(statusAtLaunch(null, true)).toEqual(SYNC_OFF);
+  });
+
+  test("sends again an upload the app's end cut off", () => {
+    expect(statusAtLaunch({ ...SYNCED, syncing: true }, true)).toEqual({
+      ...SYNC_OFF,
+      ...SYNCED,
+      unsynced: true,
+    });
   });
 });
 

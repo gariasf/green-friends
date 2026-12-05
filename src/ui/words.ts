@@ -4,7 +4,14 @@ import type { CareStatus, DueCare, NextCare, SeasonOn } from '../core/care';
 import type { CareProfile, CauseFact, SeasonalSchedule, Symptom } from '../core/careGuide';
 import type { CareEventType } from '../core/careLog';
 import { daysBetween, localNoon } from '../core/dates';
-import { CARE_TYPES, hasOverride, type CareType, type Plant } from '../core/plants';
+import {
+  CARE_TYPES,
+  hasOverride,
+  SEASONAL,
+  type CareSchedule,
+  type CareType,
+  type Plant,
+} from '../core/plants';
 
 /** How each kind of Care Event reads, as a checklist row or a choice (label), and once logged (done). */
 export const CARE_WORDS: Record<CareEventType, { label: string; done: string }> = {
@@ -369,6 +376,29 @@ export function everyLine(count: number, unit: 'day' | 'month'): string {
 /** In place of an interval: none in this Season (Paused), or none at all. */
 export const PAUSED = 'Paused';
 export const NO_SCHEDULE_LINE = 'No schedule';
+
+export function defaultScheduleLine(
+  type: CareType,
+  defaults: CareSchedule | null,
+  allYear: boolean,
+): string {
+  if (type === 'repot') {
+    const months = defaults?.repottingMonths ?? null;
+    return `${months === null ? NO_SCHEDULE_LINE : everyLine(months, 'month')}.`;
+  }
+  const growing = defaults?.[SEASONAL[type].growing] ?? null;
+  if (growing === null) return `${NO_SCHEDULE_LINE}.`;
+  const line = scheduleLine(
+    { growing, dormant: defaults?.[SEASONAL[type].dormant] ?? null },
+    allYear,
+  );
+  return `${line[0].toUpperCase()}${line.slice(1)}.`;
+}
+
+export function namesLine(names: string[]): string {
+  const last = names.length - 1;
+  return last <= 0 ? (names[0] ?? '') : `${names.slice(0, last).join(', ')} and ${names[last]}`;
+}
 
 /** The Web view's Season table, under Growing, for a garden that grows all year. */
 export const ALL_YEAR = 'all year';

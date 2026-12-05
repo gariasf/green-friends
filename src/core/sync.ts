@@ -80,6 +80,14 @@ export const SYNC_OFF: SyncStatus = {
   syncing: false,
 };
 
+export function statusAtLaunch(kept: Partial<SyncStatus> | null, hasKey: boolean): SyncStatus {
+  // A restore brings the status back without the key; a new key would orphan the saved Pairing link.
+  if (!kept || !hasKey) return SYNC_OFF;
+  const status = { ...SYNC_OFF, ...kept };
+  // An upload the app's end cut off may not have landed.
+  return { ...status, syncing: false, unsynced: status.unsynced || status.syncing };
+}
+
 /** No problem: what an upload that gets through, a new key or a pairing leaves. */
 const NO_PROBLEM = { problem: null, problemKind: null, failingSince: null } as const;
 

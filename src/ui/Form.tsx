@@ -363,28 +363,6 @@ export function alertError(title: string, error: unknown, then?: () => void): vo
   ]);
 }
 
-/** Blank means not given; anything else goes to the core as a number for it to validate. */
-export function optionalNumber(input: string): number | null {
-  const trimmed = input.trim();
-  return trimmed === '' ? null : Number(trimmed.replace(',', '.'));
-}
-
-/** Whether a form's interval is a whole number of days or months, 1 or more, as the core takes. */
-export function wholeNumber(input: string): boolean {
-  return /^\d+$/.test(input.trim()) && Number(input) >= 1;
-}
-
-/**
- * Why a pot size typed into a form can't be saved, in the form's words rather than the core's
- * (#90), or null: blank is fine.
- */
-export function potSizeProblem(input: string): string | null {
-  const size = optionalNumber(input);
-  return size === null || (Number.isFinite(size) && size > 0)
-    ? null
-    : 'Pot size: enter a number of cm, like 14.';
-}
-
 const styles = StyleSheet.create({
   fieldBlock: { gap: space.xs },
   label: { ...text.footnote, marginLeft: space.xs },
