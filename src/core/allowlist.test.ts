@@ -100,6 +100,118 @@ describe('The allowlist', () => {
     expect(batchProblem(changed((envelope) => (envelope.batchId = 'my-phone')))).toBe('batchId');
   });
 
+  test('passes a batch holding each Usage data event', () => {
+    const usage = changed((envelope) => {
+      envelope.events = [
+        { name: 'install', day: '2026-12-05', fields: {} },
+        {
+          name: 'active_day',
+          day: '2026-12-05',
+          fields: {
+            daysSinceInstall: '0',
+            plants: '2-3',
+            digestOn: true,
+            growingStartMonth: 3,
+            growingEndMonth: 10,
+          },
+        },
+        { name: 'active_week', day: '2026-12-05', fields: {} },
+        { name: 'active_month', day: '2026-12-05', fields: {} },
+        {
+          name: 'session',
+          day: '2026-12-05',
+          fields: { views: ['/(tabs)/(today)=2', '/plants/[id]/log=1'], duration: '30s-2min' },
+        },
+      ];
+    });
+
+    expect(batchProblem(usage)).toBeNull();
+  });
+
+  test.each([
+    ['31-60', null],
+    ['366+', null],
+    ['pre', null],
+    ['31', 'events[0].fields.daysSinceInstall'],
+    ['2026-11-01', 'events[0].fields.daysSinceInstall'],
+    [0, 'events[0].fields.daysSinceInstall'],
+  ])('takes days since install as a bucket only: %j', (daysSinceInstall, problem) => {
+    const activeDay = changed((envelope) => {
+      envelope.events = [
+        {
+          name: 'active_day',
+          day: '2026-12-05',
+          fields: {
+            daysSinceInstall,
+            plants: '51+',
+            digestOn: false,
+            growingStartMonth: 1,
+            growingEndMonth: 12,
+          },
+        },
+      ];
+    });
+
+    expect(batchProblem(activeDay)).toBe(problem);
+  });
+
+  test('refuses a Usage data event changed on its way', () => {
+    const activeDay = (change: object) =>
+      changed((envelope) => {
+        envelope.events = [
+          {
+            name: 'active_day',
+            day: '2026-12-05',
+            fields: {
+              daysSinceInstall: '30',
+              plants: '0',
+              digestOn: true,
+              growingStartMonth: 3,
+              growingEndMonth: 10,
+              ...change,
+            },
+          },
+        ];
+      });
+    const session = (change: object) =>
+      changed((envelope) => {
+        envelope.events = [
+          {
+            name: 'session',
+            day: '2026-12-05',
+            fields: { views: ['/(tabs)/garden=1'], duration: '<30s', ...change },
+          },
+        ];
+      });
+    const install = (fields: object) =>
+      changed((envelope) => {
+        envelope.events = [{ name: 'install', day: '2026-12-05', fields }];
+      });
+
+    expect(batchProblem(activeDay({ plants: 3 }))).toBe('events[0].fields.plants');
+    expect(batchProblem(activeDay({ plants: '3' }))).toBe('events[0].fields.plants');
+    expect(batchProblem(activeDay({ digestOn: '09:00' }))).toBe('events[0].fields.digestOn');
+    expect(batchProblem(activeDay({ growingStartMonth: 0 }))).toBe(
+      'events[0].fields.growingStartMonth',
+    );
+    expect(batchProblem(activeDay({ growingEndMonth: 13 }))).toBe(
+      'events[0].fields.growingEndMonth',
+    );
+    expect(batchProblem(activeDay({ plantNames: 'Monty' }))).toBe('events[0].fields.plantNames');
+    expect(batchProblem(session({ duration: '47s' }))).toBe('events[0].fields.duration');
+    expect(batchProblem(session({ views: ['/plants/Monty the plant=1'] }))).toBe(
+      'events[0].fields.views',
+    );
+    expect(batchProblem(session({ views: ['/(tabs)/garden=1000'] }))).toBe(
+      'events[0].fields.views',
+    );
+    expect(batchProblem(session({ views: ['/(tabs)/garden'] }))).toBe('events[0].fields.views');
+    expect(batchProblem(session({ views: Array(31).fill('/archived=1') }))).toBe(
+      'events[0].fields.views',
+    );
+    expect(batchProblem(install({ day: '2026-11-01' }))).toBe('events[0].fields.day');
+  });
+
   test('refuses more events than a batch holds, and anything that is no batch', () => {
     const event = batch().events[0];
     expect(

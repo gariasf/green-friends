@@ -46,7 +46,7 @@ Each step ends where its check passes.
 
 These are the choices behind the listing (spec #106), so a change to the app keeps them true:
 
-- **App Privacy:** Data Not Collected. That stays true only while the store build makes no network request, which holds for 1.0. A store build from `main` sends Crash reports once the user turns Share crash reports on (ADR-0013), so the label and `/privacy` change before the next version is submitted (spec #113).
+- **App Privacy:** Data Not Collected. That stays true only while the store build makes no network request, which holds for 1.0. A store build from `main` sends Usage data and Crash reports once the user turns their switches on (ADR-0013), so the label and `/privacy` change before the next version is submitted (spec #113).
 - **Export compliance:** answered by `ITSAppUsesNonExemptEncryption` (`ios.config.usesNonExemptEncryption: false`). The only encryption is expo-crypto's AES, through CryptoKit, which is the operating system's.
 - **Availability:**
   - Northern-hemisphere storefronts only, while the growing-month range defaults to March–October.

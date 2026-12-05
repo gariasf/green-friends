@@ -25,6 +25,9 @@ It's its own npm package, like `relay/`: root `npm test` and `npm run typecheck`
 | `blob11`…     | the event's fields, in the order `EVENT_FIELDS` lists them; a list is joined by newlines |
 | `double1`     | the event's place in its batch                                                                                    |
 
+- An `install`, an `active_week` and an `active_month` have no fields: their blobs end at `blob10`.
+- An `active_day` fills `blob11`–`15`: daysSinceInstall, plants, digestOn (`true` or `false`), growingStartMonth, growingEndMonth.
+- A `session` fills `blob11`–`12`: views, one `route=count` a line, and duration.
 - An `error` fills `blob11`–`15`: alert, name, message, frames, screen.
 - A `crash` fills `blob11`–`16`: kind, name, message, frames, screen, lastEventNames. `blob12`–`15` hold the same in both.
 - `batchId` with `double1` names one event, which is how a reader drops duplicates. The id is random for each batch and stays with the phone's queue only until that batch lands (after that it's only inside the last batch sent, which See what's sent shows), so a batch sent twice (its 204 lost on the way back) carries the same id both times. It says nothing about the phone.
@@ -32,7 +35,7 @@ It's its own npm package, like `relay/`: root `npm test` and `npm run typecheck`
 
 ## The allowlist is the contract
 
-`src/core/allowlist.ts` is one file, imported by the app's core (`src/core/sharing.ts`) and by the Worker, as the Web view imports core. It lists the envelope, every event name and each field's shape, enumeration and maximum length.
+`src/core/allowlist.ts` is one file, imported by the app's core (`src/core/sharing.ts`) and by the Worker, as the Web view imports core. It lists the envelope, every event name and each field's shape, enumeration, bucket labels and maximum length.
 
 - **A batch with anything outside it is refused whole,** so a mismatch fails in tests instead of quietly losing data.
 - **Positions are fixed by order.** `ENVELOPE_FIELDS`' keys and each event's fields in `EVENT_FIELDS` are written as blobs in the order the file lists them. Add at the end; never reorder or remove.

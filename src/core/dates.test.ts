@@ -1,4 +1,12 @@
-import { daysBetween, localDay, localNoon, msToNextDay, shiftDays, shiftMonths } from './dates';
+import {
+  daysBetween,
+  isoWeek,
+  localDay,
+  localNoon,
+  msToNextDay,
+  shiftDays,
+  shiftMonths,
+} from './dates';
 
 describe('calendar days', () => {
   test('localDay is the calendar day where the device is, not the UTC day', () => {
@@ -29,6 +37,17 @@ describe('calendar days', () => {
     expect(daysBetween('2026-09-26', '2026-09-28')).toBe(2);
     expect(daysBetween('2026-09-28', '2026-09-26')).toBe(-2);
     expect(daysBetween('2026-12-31', '2027-01-01')).toBe(1);
+  });
+
+  test('isoWeek runs Monday to Sunday, and the year is the one its Thursday falls in', () => {
+    expect(isoWeek('2026-11-29')).toBe('2026-W48');
+    expect(isoWeek('2026-11-30')).toBe('2026-W49');
+    expect(isoWeek('2026-12-06')).toBe('2026-W49');
+    expect(isoWeek('2026-12-31')).toBe('2026-W53');
+    expect(isoWeek('2027-01-03')).toBe('2026-W53');
+    expect(isoWeek('2027-01-04')).toBe('2027-W01');
+    expect(isoWeek('2024-12-30')).toBe('2025-W01');
+    expect(isoWeek('2026-01-01')).toBe('2026-W01');
   });
 
   test('msToNextDay runs to the next local midnight, an hour short across the DST change', () => {

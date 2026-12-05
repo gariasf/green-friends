@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { BATCH_MAX_BYTES, BATCH_MAX_EVENTS, type Envelope } from '../../src/core/allowlist';
-import { CONSENT_VERSION, SHARING_OFF, createSharing } from '../../src/core/sharing';
+import {
+  CONSENT_VERSION,
+  SHARING_OFF,
+  createSharing,
+  type SharingState,
+} from '../../src/core/sharing';
 import worker from '../src/index';
 
 const BATCH_URL = 'https://t.your-green-friends.com/v1/batch';
@@ -16,16 +21,23 @@ function damaged(): Error {
   return error;
 }
 
-async function appBatch(errorCount: number, crashCount = 0): Promise<Envelope> {
-  let sent = '';
+function appSharing(state: Partial<SharingState>) {
+  const sent: string[] = [];
   const sharing = createSharing({
     collector: {
       async send(batch) {
-        sent = batch;
+        sent.push(batch);
         return 204;
       },
     },
     ask: async () => 'none',
+    garden: async () => ({
+      empty: true,
+      plantCount: 0,
+      digestOn: true,
+      growingStartMonth: 3,
+      growingEndMonth: 10,
+    }),
     sender: () => ({
       appVersion: '1.1.0',
       build: '4',
@@ -34,10 +46,15 @@ async function appBatch(errorCount: number, crashCount = 0): Promise<Envelope> {
       language: 'ca',
       region: 'ES',
     }),
-    state: { ...SHARING_OFF, crashReportsShared: true, consentVersion: CONSENT_VERSION },
+    state: { ...SHARING_OFF, consentVersion: CONSENT_VERSION, ...state },
     onState: () => {},
     now: () => new Date(2026, 11, 5, 8),
   });
+  return { sharing, sent };
+}
+
+async function appBatch(errorCount: number, crashCount = 0): Promise<Envelope> {
+  const { sharing, sent } = appSharing({ crashReportsShared: true });
   for (let count = 0; count < errorCount; count += 1) {
     sharing.recordError('Could not import', damaged(), '/(tabs)/settings');
   }
@@ -45,7 +62,18 @@ async function appBatch(errorCount: number, crashCount = 0): Promise<Envelope> {
     sharing.recordCrash('fatal', damaged(), '/(tabs)/(today)');
   }
   await sharing.flush();
-  return JSON.parse(sent);
+  return JSON.parse(sent[0]);
+}
+
+async function usageBatch(): Promise<Envelope> {
+  const { sharing, sent } = appSharing({ usageShared: true });
+  sharing.viewScreen('/(tabs)/(today)');
+  await sharing.startSession();
+  sharing.viewScreen('/plants/[id]/log');
+  sharing.viewScreen('/(tabs)/(today)');
+  sharing.endSession();
+  await sharing.flush();
+  return JSON.parse(sent[0]);
 }
 
 function collector({ limited = false } = {}) {
@@ -137,6 +165,27 @@ describe('the collector', () => {
     });
   });
 
+  it('writes each Usage data event with its fields after the day, a session’s views one a line', async () => {
+    const { points, post } = collector();
+    const batch = await usageBatch();
+
+    const response = await post(batch);
+
+    expect(response.status).toBe(204);
+    const shared = ['1', '1', '1.1.0', '4', 'owner', '27', 'ca', 'ES', batch.batchId, '2026-12-05'];
+    expect(points).toEqual([
+      { indexes: ['install'], blobs: shared, doubles: [0] },
+      { indexes: ['active_day'], blobs: [...shared, '0', '0', 'true', '3', '10'], doubles: [1] },
+      { indexes: ['active_week'], blobs: shared, doubles: [2] },
+      { indexes: ['active_month'], blobs: shared, doubles: [3] },
+      {
+        indexes: ['session'],
+        blobs: [...shared, '/(tabs)/(today)=2\n/plants/[id]/log=1', '<30s'],
+        doubles: [4],
+      },
+    ]);
+  });
+
   it('writes the same whatever order the batch’s keys came in', async () => {
     const { points, post } = collector();
     const { events, ...envelope } = await appBatch(1);
@@ -200,6 +249,26 @@ describe('the collector', () => {
     expect(
       (await changed((batch) => (batch.events[2].fields.alert = 'Could not pair'))).status,
     ).toBe(400);
+    const usageChanged = async (change: (batch: any) => void) => {
+      const batch = await usageBatch();
+      change(batch);
+      return post(batch);
+    };
+    expect(
+      (await usageChanged((batch) => (batch.events[4].fields.views = ['watered Monty at 09:41'])))
+        .status,
+    ).toBe(400);
+    expect((await usageChanged((batch) => (batch.events[4].fields.duration = '47s'))).status).toBe(
+      400,
+    );
+    expect(
+      (await usageChanged((batch) => (batch.events[0].fields.day = '2026-11-01'))).status,
+    ).toBe(400);
+    expect(
+      (await usageChanged((batch) => (batch.events[1].fields.daysSinceInstall = '2026-11-01')))
+        .status,
+    ).toBe(400);
+    expect((await usageChanged((batch) => (batch.events[1].fields.plants = 3))).status).toBe(400);
     expect((await post('not json')).status).toBe(400);
     expect((await post('null')).status).toBe(400);
     expect(points).toEqual([]);

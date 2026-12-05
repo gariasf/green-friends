@@ -27,9 +27,20 @@ export function shiftMonths(day: string, months: number): string {
   return localDay(new Date(year, month - 1 + months, Math.min(date, lastOfTarget), 12));
 }
 
+const DAY_MS = 86_400_000;
+
 export function daysBetween(from: string, to: string): number {
   // Both days at UTC midnight, so no DST change in between can leave a fraction.
-  return Math.round((utcMidnight(to) - utcMidnight(from)) / 86_400_000);
+  return Math.round((utcMidnight(to) - utcMidnight(from)) / DAY_MS);
+}
+
+export function isoWeek(day: string): string {
+  const midnight = new Date(utcMidnight(day));
+  const daysToThursday = 3 - ((midnight.getUTCDay() + 6) % 7);
+  const thursday = new Date(midnight.getTime() + daysToThursday * DAY_MS);
+  const year = thursday.getUTCFullYear();
+  const week = Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / (7 * DAY_MS)) + 1;
+  return `${year}-W${pad(week)}`;
 }
 
 export function isCalendarDay(value: string): boolean {

@@ -10,11 +10,11 @@ The phone goes online for three things only. Sync and Identify need a build that
 
 ## Sharing (ADR-0013, spec #113)
 
-Nothing is recorded or sent until the user says yes: two switches, Share usage and Share crash reports, both off until the ask is answered or one is turned on under Help improve Green Friends in Settings. Share usage records nothing yet; its events come with #117 and #118. The token plays no part, but for the envelope's `channel`: `owner` with it, `store` without.
+Nothing is recorded to be sent, and nothing is sent, until the user says yes: two switches, Share usage and Share crash reports, both off until the ask is answered or one is turned on under Help improve Green Friends in Settings. The one thing kept before that is the install day, which never leaves the phone. Share usage records which days, weeks and months the app was used and each session's screens; what was done in them comes with #118. The token plays no part, but for the envelope's `channel`: `owner` with it, `store` without.
 
 ### Who does what
 
-- `createSharing` (`src/core/sharing.ts`) owns the switches, the ask's once, the queue and its caps, the scrubbing and the envelope, over two adapters: `Collector`, and `Ask`, the alert. `src/ui/useSharing.ts` implements both and keeps the state.
+- `createSharing` (`src/core/sharing.ts`) owns the switches, the ask's once, the active pings, the session, the bucketing, the queue and its caps, the scrubbing and the envelope, over three adapters: `Collector`; `Ask`, the alert; and `garden`, which reads `GardenFacts`. `src/ui/useSharing.ts` implements them and keeps the state.
 - `src/core/allowlist.ts` is everything a batch may hold, shared with the collector, which refuses a batch with anything else. Changing what's sent starts there (`docs/agents/collector.md`).
 - `alertError` (`src/ui/Form.tsx`) records an `error` before it shows its alert: which alert, the error's name, its message, its frames and the screen. Its title is one of the allowlist's `ERROR_ALERTS`.
 - What fails without an alert is recorded as a `crash`, of one of three kinds (`CRASH_KINDS`), from `src/ui/useSharing.ts`:
@@ -30,8 +30,30 @@ Nothing is recorded or sent until the user says yes: two switches, Share usage a
 - **Its answers** set both switches: Share both, Only crash reports, and Don't share, the alert's cancel button. A switch turned on by hand earlier follows the answer.
 - **Its words** are `ASK`, beside `CONSENT_VERSION`. A change to the words takes a new version.
 - **The consent version** an envelope carries is the one the user agreed under: the current one when a switch is turned on or the ask is answered with something shared. A switch turned off leaves it.
-- **Erase all data** calls `sharing.erase()`: both switches off, nothing waiting, no last batch, and the ask comes again.
+- **Erase all data** calls `sharing.erase()`: both switches off, nothing waiting, no last batch, no session, and the ask comes again. The install day and the last active day stay, so a ping that went isn't sent again.
 - The alert is native, so checking it on the simulator takes real taps (an XCUITest runner).
+
+### Usage data
+
+Recorded only while Share usage is on, by `createSharing`, from three calls `useSharing` makes: `startSession` at launch and each time the app comes forward, `viewScreen` on every navigation, `endSession` as the app leaves. A launch in the background (iOS handing back a finished upload) starts nothing.
+
+- **The active pings** go with the first use of a local day, in this order:
+  - `install`, once in the install's life, with the first ping ever. Its day is the day it's recorded, never the install day.
+  - `active_day`, with days since install, the plants being cared for (`plantCount`, Archived ones left out), whether iOS lets the Daily Digest through, and the Season's two months.
+  - `active_week`, where that day is the first used in its ISO week (`isoWeek`, `src/core/dates.ts`), and `active_month` likewise.
+- **A switch turned on counts as a use:** Share usage on, by hand or by the ask's Share both, pings at once and starts the session there.
+- **Once per period** rests on the last day pinged: the newest `active_day` still waiting, or else the mark `lastActiveDay`, the last one the collector took. A ping goes only for a later day, so a day lived twice (flying west) or a clock set back pings nothing new.
+- **A ping that never went is made again** at the next use, `install` included: one deleted while it waited (the switch off, Erase all data) or one the collector refused. The mark moves only on a 2xx.
+- **One known limit** (the `ponytail:` note in `ping`): a clock set ahead and back pings nothing until that day comes.
+- **The install day** (`installDay`) is kept the first time the app runs with this code, whether or not anything is shared, and is never sent: only `daysSinceInstall`, as a bucket.
+  - A Garden that isn't empty at that moment (`isGardenEmpty`, so Archived plants count) was installed before 1.1: its install day is `pre`, its days since install read `pre`, and it sends no `install`.
+  - An empty Garden counts from that day, a 1.0 install that never kept a plant included.
+- **The buckets** are the allowlist's labels (`DAYS_SINCE_INSTALL`, `PLANT_COUNTS`, `SESSION_DURATIONS`), each with its `*_STARTS` beside it, place for place. Days since install are each day to 30, then `31-60`, `61-90`, `91-180`, `181-365`, `366+`.
+- **A session** runs from the app coming forward to its leaving, and is dated by the day it began. It holds each screen's views as `route=count` (the route's pattern, as a Crash report's screen; 30 screens and 999 views each at most), the screen it opened on included, and how long it lasted as a bucket.
+  - Nothing is counted while Share usage is off: a session begun by the switch starts at the switch, with no screen from before.
+  - Share usage off, or Erase all data, drops the session with what waits.
+  - A session the app ends in the foreground (a crash, a kill) is never recorded.
+- **`garden` reads the database and the notification permission**, so a ping waits for it, and a read that fails (a failed boot) leaves the ping for the next use. A send never waits for a ping.
 
 ### See what's sent
 
@@ -48,12 +70,13 @@ Nothing is recorded or sent until the user says yes: two switches, Share usage a
 - **The scrub can't see a value that isn't in quotes.** A new core message that names what the user typed, or a value read from a file, puts it in quotes.
 - **Frames** are a function's name and its position in the bundle (`importExport@1:234567`), 30 at most, read from after the message a stack opens with. Never the bundle's path, which holds the app container's UUID.
 - **The screen** is the route's pattern from `useSegments` (`/plants/[id]/log`), never a plant's id. `ScreenFailure` reads its own, since a screen that fails as it opens is one navigation ahead of the route `useSharing` keeps.
-- **A crash** holds its kind where an error holds its alert, and `lastEventNames`: the names of the 10 events recorded before it, oldest first. They're kept in memory only, never in `sharing.json` but inside a crash, and are gone when the switch goes off or the app ends.
+- **A crash** holds its kind where an error holds its alert, and `lastEventNames`: the names of the 10 events recorded before it, oldest first, Usage data's among them. A name is noted only while Share crash reports is on, and Usage data's names are dropped when Share usage goes off. They're kept in memory only, never in `sharing.json` but inside a crash, and are gone when the switch goes off or the app ends.
 - **The envelope** carries the consent version, the app's version and build, the channel, the iOS major version, the phone's first language and its region setting (`localeOf`), and a random id for the batch, given as its first event is queued and kept with the queue until the batch lands; after that it's only inside the last batch sent. No id for the phone, no time of day.
 
 ### When it sends
 
-- At launch and as the app leaves the foreground (`useSharing`, from the root layout and from its failure view, so a boot that fails on every launch still reports), one batch of up to 200 events a time, through expo-file-system's `File.upload` with `sessionType: 'background'`, as Sync's upload goes.
+- At launch and as the app leaves the foreground, once its session is recorded (`useSharing`, from the root layout and from its failure view, so a boot that fails on every launch still reports), one batch of up to 200 events a time, through expo-file-system's `File.upload` with `sessionType: 'background'`, as Sync's upload goes.
+- The day's pings are recorded a moment after launch, so they go with the first leave, beside its session: one request a visit.
 - A send that fails, or that the collector answers with 408, 429 or 5xx, keeps the queue for the next time. Any other answer drops the batch, a refusal (400) included.
 - A batch sent again goes under the id it first went with, so a copy the collector already wrote can be dropped by whoever reads the data. Whatever moves the queue's events (the oldest dropped, a switch's events deleted) ends that id, since it names each event by its place.
 - The id is made with `crypto.randomUUID`, which Hermes lacks until the root layout installs it, after `useSharing.ts` has created the module and set the crash handlers. So `createSharing` never makes one as it's created, an event recorded before then is queued without an id, and a queue without one gets it as it's sent.
@@ -68,7 +91,7 @@ Nothing is recorded or sent until the user says yes: two switches, Share usage a
 
 ### What the phone keeps
 
-- Both switches, whether the ask was answered, the consent version, the queue with its batch id and the last batch sent are `Documents/sharing.json`: never in an Export, and gone with the app, so a reinstall starts with sharing off and the ask to come.
+- Both switches, whether the ask was answered, the consent version, the install day, the last day whose ping went, the queue with its batch id and the last batch sent are `Documents/sharing.json`: never in an Export, and gone with the app, so a reinstall starts with sharing off and the ask to come.
 - Turning a switch off deletes the events it had queued, and cancels a batch on its way if it held any (the `AbortSignal` the adapter gets). An `error` and a `crash` are Share crash reports' (`CRASH_REPORT_EVENTS`); any other event is Share usage's. Share crash reports off also forgets the event names in memory. The last batch sent stays until Erase all data.
 - A batch goes from a file in `Caches/sharing/`, which is emptied at launch. A background upload can outlive the app that started it, and this JS runtime can't cancel one an earlier run left waiting; taking its file away is the best it can do, untested against an upload that waits for a connection.
 

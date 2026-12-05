@@ -2,18 +2,28 @@ import {
   BATCH_MAX_BYTES,
   BATCH_MAX_EVENTS,
   CRASH_MAX_LAST_EVENT_NAMES,
+  DAYS_SINCE_INSTALL,
+  DAYS_SINCE_INSTALL_STARTS,
   ERROR_MAX_FRAMES,
   ERROR_NAME_MAX_CHARACTERS,
   MESSAGE_MAX_CHARACTERS,
+  PLANT_COUNTS,
+  PLANT_COUNT_STARTS,
+  PRE_INSTALL,
   SCHEMA_VERSION,
   SCREEN_MAX_CHARACTERS,
+  SESSION_DURATIONS,
+  SESSION_DURATION_STARTS_MS,
+  SESSION_MAX_SCREENS,
+  SESSION_MAX_VIEWS,
   type CrashKind,
   type Envelope,
   type ErrorAlert,
+  type FieldlessEvent,
   type ThrownFields,
   type SharedEvent,
 } from './allowlist';
-import { localDay } from './dates';
+import { daysBetween, isoWeek, localDay } from './dates';
 
 export const COLLECTOR_URL = 'https://t.your-green-friends.com';
 
@@ -33,11 +43,17 @@ const UNSENT_BATCH_ID = '00000000-0000-0000-0000-000000000000';
 
 const CRASH_REPORT_EVENTS: readonly SharedEvent['name'][] = ['error', 'crash'];
 
+function bucket<Label>(labels: readonly Label[], starts: readonly number[], value: number): Label {
+  return labels[Math.max(0, starts.filter((start) => value >= start).length - 1)];
+}
+
 export type SharingState = {
   asked: boolean;
   usageShared: boolean;
   crashReportsShared: boolean;
   consentVersion: number;
+  installDay: string | null;
+  lastActiveDay: string | null;
   queue: SharedEvent[];
   batchId: string | null;
   lastSent: string | null;
@@ -48,12 +64,22 @@ export const SHARING_OFF: SharingState = {
   usageShared: false,
   crashReportsShared: false,
   consentVersion: 0,
+  installDay: null,
+  lastActiveDay: null,
   queue: [],
   batchId: null,
   lastSent: null,
 };
 
 export type Collector = { send(batch: string, signal: AbortSignal): Promise<number> };
+
+export type GardenFacts = {
+  empty: boolean;
+  plantCount: number;
+  digestOn: boolean;
+  growingStartMonth: number;
+  growingEndMonth: number;
+};
 
 export type SharingAnswer = 'both' | 'crashReports' | 'none';
 
@@ -114,10 +140,18 @@ function scrubFrames(stack: string, message: string): string[] {
     .slice(0, ERROR_MAX_FRAMES);
 }
 
-function thrownFields(error: unknown, screen: string): ThrownFields {
-  const plainScreen = screen.replace(/[^\w()[\]/+-]/g, '_').slice(0, SCREEN_MAX_CHARACTERS);
+function lastActiveDayIn(events: SharedEvent[]): string | undefined {
+  return events.flatMap((event) => (event.name === 'active_day' ? [event.day] : [])).pop();
+}
+
+function plainScreen(screen: string): string {
+  return screen.replace(/[^\w()[\]/+-]/g, '_').slice(0, SCREEN_MAX_CHARACTERS);
+}
+
+function thrownFields(error: unknown, route: string): ThrownFields {
+  const screen = plainScreen(route);
   if (!(error instanceof Error)) {
-    return { name: 'Error', message: scrubMessage(String(error)), frames: [], screen: plainScreen };
+    return { name: 'Error', message: scrubMessage(String(error)), frames: [], screen };
   }
   const name: unknown = error.name;
   const message = String(error.message);
@@ -129,7 +163,7 @@ function thrownFields(error: unknown, screen: string): ThrownFields {
     name: plainName ? name : 'Error',
     message: scrubMessage(message),
     frames: scrubFrames(String(error.stack ?? ''), message),
-    screen: plainScreen,
+    screen,
   };
 }
 
@@ -141,6 +175,9 @@ export type Sharing = {
   erase(): void;
   recordError(alert: ErrorAlert, error: unknown, screen: string): void;
   recordCrash(kind: CrashKind, error: unknown, screen: string): void;
+  startSession(): Promise<void>;
+  viewScreen(route: string): void;
+  endSession(): void;
   waiting(): string | null;
   flush(): Promise<void>;
 };
@@ -148,6 +185,7 @@ export type Sharing = {
 export function createSharing({
   collector,
   ask,
+  garden,
   sender,
   state: initial,
   onState,
@@ -155,6 +193,7 @@ export function createSharing({
 }: {
   collector: Collector;
   ask: Ask;
+  garden: () => Promise<GardenFacts>;
   sender: () => Sender;
   state: SharingState;
   onState: (state: SharingState) => void;
@@ -165,6 +204,9 @@ export function createSharing({
   let upload: AbortController | null = null;
   let asking = false;
   let lastEventNames: SharedEvent['name'][] = [];
+  let pings = Promise.resolve();
+  let currentScreen = '';
+  let session: { startedAt: Date; views: Map<string, number> } | null = null;
 
   const set = (patch: Partial<SharingState>) => {
     state = { ...state, ...patch };
@@ -209,16 +251,81 @@ export function createSharing({
       return;
     }
     if (signal.aborted || httpStatus === 408 || httpStatus === 429 || httpStatus >= 500) return;
-    set({ ...withBatchId(state.queue.filter((event) => !batch.includes(event))), lastSent: body });
+    const accepted = httpStatus >= 200 && httpStatus < 300;
+    set({
+      ...withBatchId(state.queue.filter((event) => !batch.includes(event))),
+      lastSent: body,
+      lastActiveDay: (accepted ? lastActiveDayIn(batch) : undefined) ?? state.lastActiveDay,
+    });
   };
 
-  const record = (event: SharedEvent) => {
-    const queue = [...state.queue, event].slice(-QUEUE_MAX_EVENTS);
+  const record = (events: SharedEvent[]) => {
+    const queue = [...state.queue, ...events].slice(-QUEUE_MAX_EVENTS);
     while (new TextEncoder().encode(envelope(queue, UNSENT_BATCH_ID)).length > BATCH_MAX_BYTES) {
       queue.shift();
     }
     set(withBatchId(queue));
-    lastEventNames = [...lastEventNames, event.name].slice(-CRASH_MAX_LAST_EVENT_NAMES);
+    if (!state.crashReportsShared) return;
+    lastEventNames = [...lastEventNames, ...events.map((event) => event.name)].slice(
+      -CRASH_MAX_LAST_EVENT_NAMES,
+    );
+  };
+
+  const ping = async () => {
+    const today = localDay(now());
+    // ponytail: a clock set ahead then back pings nothing until that day comes; drop a mark more
+    // than two days ahead (no time zone goes back further) if it shows in the counts.
+    const owed = () => {
+      const lastPinged = lastActiveDayIn(state.queue) ?? state.lastActiveDay;
+      return state.usageShared && (lastPinged === null || today > lastPinged);
+    };
+    if (state.installDay !== null && !owed()) return;
+    const facts = await garden();
+    const installDay = state.installDay ?? (facts.empty ? today : PRE_INSTALL);
+    if (state.installDay === null) set({ installDay });
+    if (!owed()) return;
+    const lastPinged = lastActiveDayIn(state.queue) ?? state.lastActiveDay;
+    const first = lastPinged === null;
+    const fieldless = (name: FieldlessEvent['name']): FieldlessEvent => ({
+      name,
+      day: today,
+      fields: {},
+    });
+    record([
+      ...(first && installDay !== PRE_INSTALL ? [fieldless('install')] : []),
+      {
+        name: 'active_day',
+        day: today,
+        fields: {
+          daysSinceInstall:
+            installDay === PRE_INSTALL
+              ? PRE_INSTALL
+              : bucket(
+                  DAYS_SINCE_INSTALL,
+                  DAYS_SINCE_INSTALL_STARTS,
+                  daysBetween(installDay, today),
+                ),
+          plants: bucket(PLANT_COUNTS, PLANT_COUNT_STARTS, facts.plantCount),
+          digestOn: facts.digestOn,
+          growingStartMonth: facts.growingStartMonth,
+          growingEndMonth: facts.growingEndMonth,
+        },
+      },
+      ...(first || isoWeek(today) !== isoWeek(lastPinged) ? [fieldless('active_week')] : []),
+      ...(first || today.slice(0, 7) !== lastPinged.slice(0, 7) ? [fieldless('active_month')] : []),
+    ]);
+  };
+
+  const countView = () =>
+    session?.views.set(currentScreen, (session.views.get(currentScreen) ?? 0) + 1);
+
+  const startSession = () => {
+    pings = pings.then(ping).catch(() => {});
+    if (state.usageShared && !session) {
+      session = { startedAt: now(), views: new Map() };
+      countView();
+    }
+    return pings;
   };
 
   const choose = (
@@ -228,16 +335,21 @@ export function createSharing({
     const queue = state.queue.filter((event) =>
       CRASH_REPORT_EVENTS.includes(event.name) ? crashReportsShared : usageShared,
     );
-    const turnsOn =
-      (usageShared && !state.usageShared) || (crashReportsShared && !state.crashReportsShared);
+    const turnsUsageOn = usageShared && !state.usageShared;
+    const turnsOn = turnsUsageOn || (crashReportsShared && !state.crashReportsShared);
     const answersYes = choice.asked === true && (usageShared || crashReportsShared);
     if (queue.length < state.queue.length) upload?.abort();
     if (!crashReportsShared) lastEventNames = [];
+    if (!usageShared) {
+      session = null;
+      lastEventNames = lastEventNames.filter((name) => CRASH_REPORT_EVENTS.includes(name));
+    }
     set({
       ...choice,
       consentVersion: turnsOn || answersYes ? CONSENT_VERSION : state.consentVersion,
       ...withBatchId(queue),
     });
+    if (turnsUsageOn) void startSession();
   };
 
   return {
@@ -261,23 +373,54 @@ export function createSharing({
     erase() {
       upload?.abort();
       lastEventNames = [];
-      set(SHARING_OFF);
+      session = null;
+      set({ ...SHARING_OFF, installDay: state.installDay, lastActiveDay: state.lastActiveDay });
     },
     recordError(alert, error, screen) {
       if (!state.crashReportsShared) return;
-      record({
-        name: 'error',
-        day: localDay(now()),
-        fields: { alert, ...thrownFields(error, screen) },
-      });
+      record([
+        {
+          name: 'error',
+          day: localDay(now()),
+          fields: { alert, ...thrownFields(error, screen) },
+        },
+      ]);
     },
     recordCrash(kind, error, screen) {
       if (!state.crashReportsShared) return;
-      record({
-        name: 'crash',
-        day: localDay(now()),
-        fields: { kind, ...thrownFields(error, screen), lastEventNames },
-      });
+      record([
+        {
+          name: 'crash',
+          day: localDay(now()),
+          fields: { kind, ...thrownFields(error, screen), lastEventNames },
+        },
+      ]);
+    },
+    startSession,
+    viewScreen(route) {
+      currentScreen = plainScreen(route);
+      countView();
+    },
+    endSession() {
+      if (!session) return;
+      const { startedAt, views } = session;
+      session = null;
+      record([
+        {
+          name: 'session',
+          day: localDay(startedAt),
+          fields: {
+            views: [...views]
+              .slice(0, SESSION_MAX_SCREENS)
+              .map(([viewed, count]) => `${viewed}=${Math.min(count, SESSION_MAX_VIEWS)}`),
+            duration: bucket(
+              SESSION_DURATIONS,
+              SESSION_DURATION_STARTS_MS,
+              now().getTime() - startedAt.getTime(),
+            ),
+          },
+        },
+      ]);
     },
     waiting,
     flush() {

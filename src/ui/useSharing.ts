@@ -1,10 +1,13 @@
 import Constants from 'expo-constants';
 import { Directory, File, Paths, UploadType } from 'expo-file-system';
+import * as Notifications from 'expo-notifications';
 import { useSegments } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 import { Alert, AppState, Platform, Settings } from 'react-native';
 
 import type { CrashKind, ErrorAlert } from '@/src/core/allowlist';
+import { isGardenEmpty, listPlants } from '@/src/core/plants';
+import { getSettings } from '@/src/core/settings';
 import {
   ASK,
   COLLECTOR_URL,
@@ -13,9 +16,11 @@ import {
   localeOf,
   type Ask,
   type Collector,
+  type GardenFacts,
   type Sender,
   type SharingState,
 } from '@/src/core/sharing';
+import { db } from '@/src/db/client';
 import { HAS_APP_TOKEN } from '@/src/ui/appToken';
 
 // A development build never reaches the collector: its batches go to `wrangler dev` only.
@@ -78,11 +83,24 @@ const ask: Ask = () =>
     ]),
   );
 
+async function garden(): Promise<GardenFacts> {
+  const { growingStartMonth, growingEndMonth } = getSettings(db);
+  const { granted } = await Notifications.getPermissionsAsync();
+  return {
+    empty: isGardenEmpty(db),
+    plantCount: listPlants(db).length,
+    digestOn: granted,
+    growingStartMonth,
+    growingEndMonth,
+  };
+}
+
 const listeners = new Set<() => void>();
 
 export const sharing = createSharing({
   collector,
   ask,
+  garden,
   sender,
   state: storedState(),
   onState(state) {
@@ -104,20 +122,20 @@ let screen = '';
 
 const routeOf = (segments: string[]) => `/${segments.join('/')}`;
 
-export function recordError(alert: ErrorAlert, error: unknown): void {
+function quietly(record: () => void): void {
   try {
-    sharing.recordError(alert, error, screen);
+    record();
   } catch {
-    // A report that can't be kept must not stop the alert it came from.
+    // What can't be kept must not stop what it came from: an alert, a failure, the app leaving.
   }
 }
 
+export function recordError(alert: ErrorAlert, error: unknown): void {
+  quietly(() => sharing.recordError(alert, error, screen));
+}
+
 export function recordCrash(kind: CrashKind, error: unknown, segments?: string[]): void {
-  try {
-    sharing.recordCrash(kind, error, segments ? routeOf(segments) : screen);
-  } catch {
-    // A report that can't be kept must not stop the failure it came from.
-  }
+  quietly(() => sharing.recordCrash(kind, error, segments ? routeOf(segments) : screen));
 }
 
 const reactNativeHandler = ErrorUtils.getGlobalHandler();
@@ -146,11 +164,17 @@ export function useSharing(): void {
   const segments = useSegments();
   useEffect(() => {
     screen = routeOf(segments);
+    sharing.viewScreen(screen);
   }, [segments]);
   useEffect(() => {
+    // iOS can launch the app in the background, where nobody uses it: no session, no ping.
+    if (AppState.currentState === 'active') void sharing.startSession();
     void sharing.flush();
     const moves = AppState.addEventListener('change', (state) => {
-      if (state === 'background') void sharing.flush();
+      if (state === 'active') void sharing.startSession();
+      if (state !== 'background') return;
+      quietly(sharing.endSession);
+      void sharing.flush();
     });
     return () => moves.remove();
   }, []);

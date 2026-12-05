@@ -137,7 +137,7 @@ The read-only browser client: Today, the Garden and each Plant screen, computed 
 _Avoid_: web app, dashboard, desktop app
 
 **Usage data**:
-Counts of what the app was used for, such as a plant added or a care logged, sent to the developer only while the user shares usage. Never a name, Note, photo, anything typed, a time of day, or anything that tells one phone from another.
+Counts of when and for what the app was used, such as a day it was opened, a plant added or a care logged, sent to the developer only while the user shares usage. Never a name, Note, photo, anything typed, a time of day, or anything that tells one phone from another.
 _Avoid_: analytics, telemetry, tracking
 
 **Crash report**:

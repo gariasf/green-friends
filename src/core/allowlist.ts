@@ -6,6 +6,8 @@ export const ERROR_NAME_MAX_CHARACTERS = 40;
 export const ERROR_MAX_FRAMES = 30;
 export const SCREEN_MAX_CHARACTERS = 80;
 export const CRASH_MAX_LAST_EVENT_NAMES = 10;
+export const SESSION_MAX_SCREENS = 30;
+export const SESSION_MAX_VIEWS = 999;
 
 export const CHANNELS = ['store', 'owner'] as const;
 
@@ -30,6 +32,28 @@ export const CRASH_KINDS = ['fatal', 'rejection', 'render'] as const;
 
 export type CrashKind = (typeof CRASH_KINDS)[number];
 
+export const PRE_INSTALL = 'pre';
+
+const DAILY_UNTIL_DAYS = 31;
+
+// Labels and starts go place for place: a value's bucket is the last start it reaches.
+export const DAYS_SINCE_INSTALL: readonly string[] = [
+  ...Array.from(Array(DAILY_UNTIL_DAYS).keys(), String),
+  '31-60',
+  '61-90',
+  '91-180',
+  '181-365',
+  '366+',
+  PRE_INSTALL,
+];
+export const DAYS_SINCE_INSTALL_STARTS = [...Array(DAILY_UNTIL_DAYS).keys(), 31, 61, 91, 181, 366];
+
+export const PLANT_COUNTS = ['0', '1', '2-3', '4-6', '7-10', '11-20', '21-50', '51+'] as const;
+export const PLANT_COUNT_STARTS = [0, 1, 2, 4, 7, 11, 21, 51];
+
+export const SESSION_DURATIONS = ['<30s', '30s-2min', '2-10min', '>10min'] as const;
+export const SESSION_DURATION_STARTS_MS = [0, 30_000, 120_000, 600_000];
+
 export type ThrownFields = { name: string; message: string; frames: string[]; screen: string };
 
 export type ErrorEvent = {
@@ -44,7 +68,31 @@ export type CrashEvent = {
   fields: { kind: CrashKind } & ThrownFields & { lastEventNames: SharedEvent['name'][] };
 };
 
-export type SharedEvent = ErrorEvent | CrashEvent;
+export type FieldlessEvent = {
+  name: 'install' | 'active_week' | 'active_month';
+  day: string;
+  fields: Record<string, never>;
+};
+
+export type ActiveDayEvent = {
+  name: 'active_day';
+  day: string;
+  fields: {
+    daysSinceInstall: string;
+    plants: (typeof PLANT_COUNTS)[number];
+    digestOn: boolean;
+    growingStartMonth: number;
+    growingEndMonth: number;
+  };
+};
+
+export type SessionEvent = {
+  name: 'session';
+  day: string;
+  fields: { views: string[]; duration: (typeof SESSION_DURATIONS)[number] };
+};
+
+export type SharedEvent = ErrorEvent | CrashEvent | FieldlessEvent | ActiveDayEvent | SessionEvent;
 
 export type Envelope = {
   schemaVersion: number;
@@ -115,6 +163,20 @@ export const EVENT_FIELDS: Record<string, Checks> = {
     kind: oneOf(CRASH_KINDS),
     ...THROWN_FIELDS,
     lastEventNames: list(isEventName, CRASH_MAX_LAST_EVENT_NAMES),
+  },
+  install: {},
+  active_day: {
+    daysSinceInstall: oneOf(DAYS_SINCE_INSTALL),
+    plants: oneOf(PLANT_COUNTS),
+    digestOn: oneOf([true, false]),
+    growingStartMonth: whole(1, 12),
+    growingEndMonth: whole(1, 12),
+  },
+  active_week: {},
+  active_month: {},
+  session: {
+    views: list(text(/^[\w()[\]/+-]*=\d{1,3}$/, SCREEN_MAX_CHARACTERS + 4), SESSION_MAX_SCREENS),
+    duration: oneOf(SESSION_DURATIONS),
   },
 };
 

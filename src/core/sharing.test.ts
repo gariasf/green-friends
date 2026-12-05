@@ -11,6 +11,7 @@ import {
   SHARING_OFF,
   createSharing,
   localeOf,
+  type GardenFacts,
   type SharingAnswer,
   type SharingState,
 } from './sharing';
@@ -27,6 +28,16 @@ const SENDER = {
 } as const;
 
 const SHARED: Partial<SharingState> = { crashReportsShared: true, consentVersion: CONSENT_VERSION };
+
+const USAGE: Partial<SharingState> = { usageShared: true, consentVersion: CONSENT_VERSION };
+
+const EMPTY_GARDEN: GardenFacts = {
+  empty: true,
+  plantCount: 0,
+  digestOn: false,
+  growingStartMonth: 3,
+  growingEndMonth: 10,
+};
 
 function sharing(state: Partial<SharingState> = {}) {
   const bodies: string[] = [];
@@ -47,23 +58,39 @@ function sharing(state: Partial<SharingState> = {}) {
     },
   };
   const asker = { timesAsked: 0, answer: 'none' as SharingAnswer };
+  const clock = { now: NOW };
+  const garden = { ...EMPTY_GARDEN, unreadable: false, unanswered: false };
   const sharer = createSharing({
     collector,
     async ask() {
       asker.timesAsked += 1;
       return asker.answer;
     },
+    async garden() {
+      if (garden.unreadable) throw new Error('no such table: plants');
+      if (garden.unanswered) return new Promise<GardenFacts>(() => {});
+      return garden;
+    },
     sender: () => SENDER,
     state: { ...SHARING_OFF, ...state },
     onState: (next) => void states.push(next),
-    now: () => NOW,
+    now: () => clock.now,
   });
   const sent = (): Envelope[] => bodies.map((body) => JSON.parse(body));
-  return { sharer, collector, asker, bodies, signals, sent, states };
+  const useAt = async (...at: [number, number, number, number]) => {
+    clock.now = new Date(...at);
+    await sharer.startSession();
+    await sharer.flush();
+  };
+  return { sharer, collector, asker, clock, garden, bodies, signals, sent, states, useAt };
 }
 
-const alerts = (events: SharedEvent[]) =>
-  events.flatMap((event) => (event.name === 'error' ? [event.fields.alert] : []));
+const errors = (events: SharedEvent[]) =>
+  events.flatMap((event) => (event.name === 'error' ? [event.fields] : []));
+
+const alerts = (events: SharedEvent[]) => errors(events).map((error) => error.alert);
+
+const screens = (events: SharedEvent[]) => errors(events).map((error) => error.screen);
 
 describe('Sharing', () => {
   test('records nothing and sends nothing while crash reports are not shared', async () => {
@@ -257,15 +284,22 @@ describe('Sharing', () => {
 });
 
 describe('Share usage', () => {
-  test('turned on, keeps the consent version and records no Crash report by itself', () => {
-    const { sharer, states } = sharing();
+  test('turned on, keeps the consent version, pings at once and records no Crash report', async () => {
+    const { sharer, sent, states } = sharing();
 
     sharer.shareUsage(true);
     expect(states.at(-1)).toEqual({ ...SHARING_OFF, usageShared: true, consentVersion: 1 });
 
     sharer.recordError('Could not import', new Error('This export is damaged'), '/(tabs)/settings');
     sharer.recordCrash('fatal', new Error('gone'), '/(tabs)/(today)');
-    expect(sharer.state().queue).toEqual([]);
+    await sharer.startSession();
+    await sharer.flush();
+    expect(sent()[0].events.map((event) => event.name)).toEqual([
+      'install',
+      'active_day',
+      'active_week',
+      'active_month',
+    ]);
   });
 
   test('turned off, leaves the Crash reports that wait, under the id they had', async () => {
@@ -279,6 +313,491 @@ describe('Share usage', () => {
 
     await sharer.flush();
     expect(alerts(sent()[0].events)).toEqual(['Could not import']);
+  });
+});
+
+describe('Active pings', () => {
+  test('go with the first use: the install, the day, its week and its month', async () => {
+    const { sharer, sent } = sharing(USAGE);
+
+    await sharer.startSession();
+    await sharer.flush();
+
+    expect(sent()[0].events).toEqual([
+      { name: 'install', day: '2026-12-05', fields: {} },
+      {
+        name: 'active_day',
+        day: '2026-12-05',
+        fields: {
+          daysSinceInstall: '0',
+          plants: '0',
+          digestOn: false,
+          growingStartMonth: 3,
+          growingEndMonth: 10,
+        },
+      },
+      { name: 'active_week', day: '2026-12-05', fields: {} },
+      { name: 'active_month', day: '2026-12-05', fields: {} },
+    ]);
+  });
+
+  test('are not recorded while usage is not shared, though the install day is kept', async () => {
+    const { sharer, bodies } = sharing(SHARED);
+
+    await sharer.startSession();
+    await sharer.flush();
+
+    expect(sharer.state()).toEqual({ ...SHARING_OFF, ...SHARED, installDay: '2026-12-05' });
+    expect(bodies).toEqual([]);
+  });
+
+  test('wait for the next use when the Garden cannot be read', async () => {
+    const { sharer, garden, sent } = sharing(USAGE);
+
+    garden.unreadable = true;
+    await sharer.startSession();
+    await sharer.flush();
+    expect(sharer.state()).toEqual({ ...SHARING_OFF, ...USAGE });
+
+    garden.unreadable = false;
+    await sharer.startSession();
+    await sharer.flush();
+    expect(sent()[0].events.map((event) => event.name)).toEqual([
+      'install',
+      'active_day',
+      'active_week',
+      'active_month',
+    ]);
+  });
+
+  test('never hold back what waits, however long the Garden takes to read', async () => {
+    const { sharer, garden, sent } = sharing({ ...SHARED, ...USAGE });
+    garden.unanswered = true;
+
+    void sharer.startSession();
+    sharer.recordCrash('fatal', new Error('gone'), '/(tabs)/(today)');
+    await sharer.flush();
+
+    expect(sent()[0].events.map((event) => event.name)).toEqual(['crash']);
+  });
+
+  test('are made again where they were deleted before they went', async () => {
+    const { sharer, sent } = sharing({ installDay: '2026-12-05' });
+    const PINGS = ['install', 'active_day', 'active_week', 'active_month'];
+    const waiting = () => sharer.state().queue.map((event) => event.name);
+
+    sharer.shareUsage(true);
+    await sharer.startSession();
+    expect(waiting()).toEqual(PINGS);
+
+    sharer.shareUsage(false);
+    expect(waiting()).toEqual([]);
+    sharer.shareUsage(true);
+    await sharer.startSession();
+    expect(waiting()).toEqual(PINGS);
+
+    sharer.erase();
+    sharer.shareUsage(true);
+    await sharer.startSession();
+    await sharer.flush();
+    expect(sent()[0].events.map((event) => event.name)).toEqual(PINGS);
+
+    sharer.shareUsage(false);
+    sharer.shareUsage(true);
+    await sharer.startSession();
+    expect(waiting()).toEqual([]);
+  });
+
+  test('are made again at the next use where the collector refused them', async () => {
+    const { sharer, collector, sent, useAt } = sharing({ ...USAGE, installDay: '2026-12-01' });
+    const PINGS = ['install', 'active_day', 'active_week', 'active_month'];
+
+    collector.answer = 400;
+    await useAt(2026, 11, 5, 8);
+    expect(sharer.state()).toMatchObject({ queue: [], lastActiveDay: null });
+
+    collector.answer = 204;
+    await useAt(2026, 11, 5, 9);
+    await useAt(2026, 11, 5, 10);
+    expect(sent().map((envelope) => envelope.events.map((event) => event.name))).toEqual([
+      PINGS,
+      PINGS,
+    ]);
+    expect(sharer.state().lastActiveDay).toBe('2026-12-05');
+  });
+
+  test('go once a day while nothing can be sent, and all together after', async () => {
+    const { collector, sent, useAt } = sharing({ ...USAGE, installDay: '2026-12-01' });
+
+    collector.offline = true;
+    await useAt(2026, 11, 5, 8);
+    await useAt(2026, 11, 5, 20);
+    await useAt(2026, 11, 6, 8);
+    await useAt(2026, 11, 6, 20);
+    collector.offline = false;
+    await useAt(2026, 11, 6, 21);
+
+    expect(sent()[0].events.map(({ name, day }) => `${name} ${day}`)).toEqual([
+      'install 2026-12-05',
+      'active_day 2026-12-05',
+      'active_week 2026-12-05',
+      'active_month 2026-12-05',
+      'active_day 2026-12-06',
+    ]);
+  });
+
+  test('go once a day, once an ISO week and once a month', async () => {
+    const { sent, useAt } = sharing(USAGE);
+    const namesByDay: Record<string, string[]> = {};
+
+    await useAt(2026, 11, 5, 8);
+    await useAt(2026, 11, 5, 21);
+    await useAt(2026, 11, 6, 9);
+    await useAt(2026, 11, 7, 0);
+    await useAt(2026, 11, 31, 23);
+    await useAt(2027, 0, 1, 0);
+    await useAt(2027, 0, 3, 12);
+    await useAt(2027, 0, 4, 12);
+    await useAt(2027, 1, 1, 12);
+
+    for (const { name, day } of sent().flatMap((envelope) => envelope.events)) {
+      (namesByDay[day] ??= []).push(name);
+    }
+    expect(namesByDay).toEqual({
+      '2026-12-05': ['install', 'active_day', 'active_week', 'active_month'],
+      '2026-12-06': ['active_day'],
+      '2026-12-07': ['active_day', 'active_week'],
+      '2026-12-31': ['active_day', 'active_week'],
+      '2027-01-01': ['active_day', 'active_month'],
+      '2027-01-03': ['active_day'],
+      '2027-01-04': ['active_day', 'active_week'],
+      '2027-02-01': ['active_day', 'active_week', 'active_month'],
+    });
+  });
+
+  test('do not go again for a day the clock comes back to', async () => {
+    const { sent, useAt } = sharing(USAGE);
+    const days = () => sent().flatMap((envelope) => envelope.events.map((event) => event.day));
+
+    await useAt(2026, 11, 31, 8);
+    await useAt(2026, 11, 30, 8);
+    await useAt(2026, 10, 30, 8);
+    await useAt(2026, 11, 31, 20);
+    expect(new Set(days())).toEqual(new Set(['2026-12-31']));
+    expect(days()).toHaveLength(4);
+
+    await useAt(2027, 0, 1, 8);
+    expect(days().slice(4)).toEqual(['2027-01-01', '2027-01-01']);
+  });
+
+  test('go once for a day lived twice, flying west across the date line', async () => {
+    const { sent, useAt } = sharing({ ...USAGE, installDay: '2026-12-01' });
+    const pinged = () =>
+      sent().flatMap((envelope) =>
+        envelope.events.flatMap((event) =>
+          event.name === 'active_day' ? [[event.day, event.fields.daysSinceInstall]] : [],
+        ),
+      );
+
+    await useAt(2026, 11, 6, 1);
+    await useAt(2026, 11, 5, 8);
+    await useAt(2026, 11, 6, 8);
+    await useAt(2026, 11, 7, 8);
+
+    expect(pinged()).toEqual([
+      ['2026-12-06', '5'],
+      ['2026-12-07', '6'],
+    ]);
+  });
+});
+
+describe('Days since install', () => {
+  const activeDays = (envelopes: Envelope[]) =>
+    envelopes.flatMap((envelope) =>
+      envelope.events.flatMap((event) => (event.name === 'active_day' ? [event.fields] : [])),
+    );
+
+  test.each([
+    ['2026-12-05', '0'],
+    ['2026-12-04', '1'],
+    ['2026-11-05', '30'],
+    ['2026-11-04', '31-60'],
+    ['2026-10-06', '31-60'],
+    ['2026-10-05', '61-90'],
+    ['2026-09-06', '61-90'],
+    ['2026-09-05', '91-180'],
+    ['2026-06-08', '91-180'],
+    ['2026-06-07', '181-365'],
+    ['2025-12-05', '181-365'],
+    ['2025-12-04', '366+'],
+    ['2019-03-01', '366+'],
+    ['2026-12-09', '0'],
+    ['pre', 'pre'],
+  ])('installed on %j, read %j on 2026-12-05', async (installDay, daysSinceInstall) => {
+    const { sharer, sent } = sharing({ ...USAGE, installDay });
+
+    await sharer.startSession();
+    await sharer.flush();
+
+    expect(activeDays(sent())).toEqual([expect.objectContaining({ daysSinceInstall })]);
+    expect(sharer.state().installDay).toBe(installDay);
+  });
+
+  test('count calendar days, whatever hour the clocks changed in between', async () => {
+    const { sharer, clock, sent } = sharing({ ...USAGE, installDay: '2026-09-26' });
+
+    clock.now = new Date(2026, 8, 28, 0, 30);
+    await sharer.startSession();
+    await sharer.flush();
+
+    expect(activeDays(sent())).toEqual([expect.objectContaining({ daysSinceInstall: '2' })]);
+  });
+
+  test('count from the first day the app ran, however later usage came to be shared', async () => {
+    const { sharer, clock, garden, sent } = sharing();
+    await sharer.startSession();
+    await sharer.flush();
+
+    clock.now = new Date(2026, 11, 8, 9);
+    garden.plantCount = 2;
+    sharer.shareUsage(true);
+    await sharer.startSession();
+    await sharer.flush();
+
+    expect(sent()[0].events.map(({ name, day }) => [name, day])).toEqual([
+      ['install', '2026-12-08'],
+      ['active_day', '2026-12-08'],
+      ['active_week', '2026-12-08'],
+      ['active_month', '2026-12-08'],
+    ]);
+    expect(activeDays(sent())).toEqual([
+      expect.objectContaining({ daysSinceInstall: '3', plants: '2-3' }),
+    ]);
+    expect(JSON.stringify(sent())).not.toContain('2026-12-05');
+  });
+
+  test('read "pre" where the Garden was not empty before any install day was kept, and send no install', async () => {
+    const { sharer, clock, garden, sent } = sharing(USAGE);
+    garden.empty = false;
+
+    await sharer.startSession();
+    await sharer.flush();
+    clock.now = new Date(2026, 11, 6, 8);
+    await sharer.startSession();
+    await sharer.flush();
+
+    expect(sharer.state().installDay).toBe('pre');
+    expect(sent().map((envelope) => envelope.events.map((event) => event.name))).toEqual([
+      ['active_day', 'active_week', 'active_month'],
+      ['active_day'],
+    ]);
+    expect(activeDays(sent())).toEqual([
+      expect.objectContaining({ daysSinceInstall: 'pre' }),
+      expect.objectContaining({ daysSinceInstall: 'pre' }),
+    ]);
+  });
+});
+
+describe('The plants an active day carries', () => {
+  test.each([
+    [0, '0'],
+    [1, '1'],
+    [2, '2-3'],
+    [3, '2-3'],
+    [4, '4-6'],
+    [6, '4-6'],
+    [7, '7-10'],
+    [10, '7-10'],
+    [11, '11-20'],
+    [20, '11-20'],
+    [21, '21-50'],
+    [50, '21-50'],
+    [51, '51+'],
+    [400, '51+'],
+  ])(
+    '%j plants read %j, with the Daily Digest and the Season months as they are',
+    async (plantCount, bucket) => {
+      const { sharer, garden, sent } = sharing({ ...USAGE, installDay: '2026-12-01' });
+      Object.assign(garden, {
+        plantCount,
+        digestOn: true,
+        growingStartMonth: 9,
+        growingEndMonth: 4,
+      });
+
+      await sharer.startSession();
+      await sharer.flush();
+
+      expect(sent()[0].events[1]).toEqual({
+        name: 'active_day',
+        day: '2026-12-05',
+        fields: {
+          daysSinceInstall: '4',
+          plants: bucket,
+          digestOn: true,
+          growingStartMonth: 9,
+          growingEndMonth: 4,
+        },
+      });
+    },
+  );
+});
+
+describe('A session', () => {
+  const PINGED: Partial<SharingState> = {
+    ...USAGE,
+    installDay: '2026-12-01',
+    lastActiveDay: '2026-12-05',
+  };
+  const sessions = (events: SharedEvent[]) =>
+    events.flatMap((event) => (event.name === 'session' ? [event] : []));
+
+  test('counts each screen’s views, from the screen it opened on until the app leaves', async () => {
+    const { sharer, clock, sent } = sharing(PINGED);
+
+    sharer.viewScreen('/(tabs)/(today)');
+    void sharer.startSession();
+    sharer.viewScreen('/plants/[id]');
+    sharer.viewScreen('/plants/[id]/log');
+    sharer.viewScreen('/plants/[id]');
+    sharer.viewScreen('/(tabs)/(today)');
+    clock.now = new Date(2026, 11, 5, 8, 0, 45);
+    sharer.endSession();
+    await sharer.flush();
+
+    expect(sent()[0].events).toEqual([
+      {
+        name: 'session',
+        day: '2026-12-05',
+        fields: {
+          views: ['/(tabs)/(today)=2', '/plants/[id]=2', '/plants/[id]/log=1'],
+          duration: '30s-2min',
+        },
+      },
+    ]);
+  });
+
+  test.each([
+    [0, '<30s'],
+    [29_999, '<30s'],
+    [30_000, '30s-2min'],
+    [119_999, '30s-2min'],
+    [120_000, '2-10min'],
+    [599_999, '2-10min'],
+    [600_000, '>10min'],
+    [3 * 24 * 60 * 60 * 1000, '>10min'],
+    [-5 * 60 * 1000, '<30s'],
+  ])('lasting %j ms reads %j', (lastedMs, duration) => {
+    const { sharer, clock } = sharing(PINGED);
+
+    void sharer.startSession();
+    clock.now = new Date(NOW.getTime() + lastedMs);
+    sharer.endSession();
+
+    expect(sessions(sharer.state().queue).map((session) => session.fields.duration)).toEqual([
+      duration,
+    ]);
+  });
+
+  test('is one from the app coming forward to its leaving, dated by the day it began', () => {
+    const { sharer, clock } = sharing(PINGED);
+    sharer.viewScreen('/(tabs)/garden');
+
+    clock.now = new Date(2026, 11, 5, 23, 59);
+    void sharer.startSession();
+    void sharer.startSession();
+    clock.now = new Date(2026, 11, 6, 0, 3);
+    sharer.endSession();
+    sharer.endSession();
+    sharer.viewScreen('/archived');
+    void sharer.startSession();
+    sharer.endSession();
+
+    expect(sessions(sharer.state().queue)).toEqual([
+      {
+        name: 'session',
+        day: '2026-12-05',
+        fields: { views: ['/(tabs)/garden=1'], duration: '2-10min' },
+      },
+      { name: 'session', day: '2026-12-06', fields: { views: ['/archived=1'], duration: '<30s' } },
+    ]);
+  });
+
+  test('is not recorded while usage is not shared, nor are the screens seen until then', async () => {
+    const { sharer, clock, asker } = sharing({ installDay: '2026-12-01' });
+    asker.answer = 'both';
+
+    sharer.viewScreen('/(tabs)/garden');
+    void sharer.startSession();
+    sharer.viewScreen('/plants/new');
+    sharer.endSession();
+    expect(sharer.state().queue).toEqual([]);
+
+    void sharer.startSession();
+    sharer.viewScreen('/(tabs)/settings');
+    clock.now = new Date(2026, 11, 5, 8, 20);
+    await sharer.askOnce();
+    sharer.viewScreen('/(tabs)/settings/sent');
+    clock.now = new Date(2026, 11, 5, 8, 21);
+    sharer.endSession();
+
+    expect(sessions(sharer.state().queue)).toEqual([
+      {
+        name: 'session',
+        day: '2026-12-05',
+        fields: { views: ['/(tabs)/settings=1', '/(tabs)/settings/sent=1'], duration: '30s-2min' },
+      },
+    ]);
+  });
+
+  test('is dropped, with the Usage data that waits, when usage stops being shared', async () => {
+    const { sharer, sent } = sharing({ ...SHARED, ...USAGE, installDay: '2026-12-01' });
+    await sharer.startSession();
+    await sharer.flush();
+    sharer.endSession();
+    void sharer.startSession();
+    sharer.recordError('Could not import', new Error('damaged'), '/(tabs)/settings');
+    expect(sharer.state().queue.map((event) => event.name)).toEqual(['session', 'error']);
+
+    sharer.shareUsage(false);
+    sharer.endSession();
+    expect(sharer.state().queue.map((event) => event.name)).toEqual(['error']);
+
+    await sharer.flush();
+    expect(sent()[1].events.map((event) => event.name)).toEqual(['error']);
+  });
+
+  test('keeps a screen to a route’s characters, 30 screens and 999 views of each', () => {
+    const { sharer } = sharing(PINGED);
+    sharer.viewScreen('/plants/Monty the "plant"');
+    void sharer.startSession();
+    for (let count = 0; count < 600; count += 1) {
+      sharer.viewScreen('/(tabs)/garden');
+      sharer.viewScreen('/plants/[id]');
+    }
+    for (let count = 0; count < 40; count += 1) sharer.viewScreen(`/screen${count}`);
+    sharer.viewScreen('/(tabs)/garden');
+    sharer.endSession();
+
+    const [{ views }] = sessions(sharer.state().queue).map((session) => session.fields);
+    expect(views).toHaveLength(30);
+    expect(views.slice(0, 4)).toEqual([
+      '/plants/Monty_the__plant_=1',
+      '/(tabs)/garden=601',
+      '/plants/[id]=600',
+      '/screen0=1',
+    ]);
+
+    void sharer.startSession();
+    for (let count = 0; count < 1200; count += 1) {
+      sharer.viewScreen('/plants/[id]');
+      sharer.viewScreen('/(tabs)/garden');
+    }
+    sharer.endSession();
+    expect(sessions(sharer.state().queue)[1].fields.views).toEqual([
+      '/(tabs)/garden=999',
+      '/plants/[id]=999',
+    ]);
   });
 });
 
@@ -438,6 +957,7 @@ describe('Erase all data', () => {
     const { sharer, asker, collector, bodies, signals } = sharing();
     asker.answer = 'both';
     await sharer.askOnce();
+    await sharer.startSession();
     sharer.recordError('Could not import', new Error('This export is damaged'), '/(tabs)/settings');
     await sharer.flush();
     sharer.recordError('Could not export', new Error('No space left'), '/(tabs)/settings');
@@ -445,7 +965,12 @@ describe('Erase all data', () => {
     collector.during = () => sharer.erase();
     await sharer.flush();
     expect(signals[1].aborted).toBe(true);
-    expect(sharer.state()).toEqual(SHARING_OFF);
+    sharer.endSession();
+    expect(sharer.state()).toEqual({
+      ...SHARING_OFF,
+      installDay: '2026-12-05',
+      lastActiveDay: '2026-12-05',
+    });
 
     await sharer.flush();
     expect(bodies).toHaveLength(2);
@@ -455,12 +980,34 @@ describe('Erase all data', () => {
     sharer.recordCrash('fatal', new Error('gone'), '/(tabs)/(today)');
     expect(sharer.state().queue[0].fields).toMatchObject({ lastEventNames: [] });
   });
+
+  test('leaves the install as it was: no second install, no second ping that day', async () => {
+    const { sharer, asker, clock, sent } = sharing({ installDay: '2026-12-01' });
+    const names = () => sent().map((envelope) => envelope.events.map((event) => event.name));
+    asker.answer = 'both';
+    await sharer.askOnce();
+    await sharer.startSession();
+    await sharer.flush();
+    expect(names()).toEqual([['install', 'active_day', 'active_week', 'active_month']]);
+
+    sharer.erase();
+    await sharer.askOnce();
+    await sharer.startSession();
+    await sharer.flush();
+    expect(names()).toHaveLength(1);
+
+    clock.now = new Date(2026, 11, 6, 8);
+    await sharer.startSession();
+    await sharer.flush();
+    expect(names()[1]).toEqual(['active_day']);
+    expect(sent()[1].events[0].fields).toMatchObject({ daysSinceInstall: '5' });
+  });
 });
 
 function recorded(error: unknown, screen = '/(tabs)/settings') {
   const { sharer } = sharing(SHARED);
   sharer.recordError('Could not import', error, screen);
-  return sharer.state().queue[0].fields;
+  return errors(sharer.state().queue)[0];
 }
 
 describe('An error, scrubbed', () => {
@@ -631,6 +1178,33 @@ describe('A crash', () => {
     ]);
   });
 
+  test('carries the Usage data events before it too, but none from before crash reports were shared', async () => {
+    const { sharer } = sharing({ ...USAGE, installDay: '2026-12-01' });
+    const crashes = () =>
+      sharer.state().queue.flatMap((event) => (event.name === 'crash' ? [event.fields] : []));
+    await sharer.startSession();
+    await sharer.flush();
+
+    sharer.shareCrashReports(true);
+    sharer.recordCrash('rejection', new Error('offline'), '/(tabs)/settings');
+    sharer.endSession();
+    sharer.recordCrash('fatal', new Error('gone'), '/(tabs)/(today)');
+
+    expect(crashes().map((crash) => crash.lastEventNames)).toEqual([[], ['crash', 'session']]);
+  });
+
+  test('carries no Usage data event from before usage stopped being shared', async () => {
+    const { sharer } = sharing({ ...SHARED, ...USAGE, installDay: '2026-12-01' });
+    await sharer.startSession();
+    sharer.recordError('Could not import', new Error('damaged'), '/(tabs)/settings');
+    sharer.endSession();
+
+    sharer.shareUsage(false);
+    sharer.recordCrash('fatal', new Error('gone'), '/(tabs)/(today)');
+
+    expect(sharer.state().queue.at(-1)?.fields).toMatchObject({ lastEventNames: ['error'] });
+  });
+
   test('is not recorded while crash reports are not shared', async () => {
     const { sharer, bodies, states } = sharing();
 
@@ -668,8 +1242,8 @@ describe('What waits to go', () => {
 
     const { queue } = sharer.state();
     expect(queue).toHaveLength(500);
-    expect(queue[0].fields.screen).toBe('/1');
-    expect(queue[499].fields.screen).toBe('/500');
+    expect(screens(queue)[0]).toBe('/1');
+    expect(screens(queue)[499]).toBe('/500');
   });
 
   test('fits one batch’s 64 KB as sent, the oldest dropped first', async () => {
@@ -682,7 +1256,7 @@ describe('What waits to go', () => {
 
     const { queue } = sharer.state();
     expect(queue.length).toBeLessThan(200);
-    expect(queue.at(-1)?.fields.screen).toBe('/screen199');
+    expect(screens(queue).at(-1)).toBe('/screen199');
 
     await sharer.flush();
     const sentBytes = new TextEncoder().encode(bodies[0]).length;
@@ -702,8 +1276,8 @@ describe('What waits to go', () => {
     await sharer.flush();
 
     expect(sent().map((envelope) => envelope.events.length)).toEqual([200, 200, 50]);
-    expect(sent()[0].events[0].fields.screen).toBe('/0');
-    expect(sent()[2].events[49].fields.screen).toBe('/449');
+    expect(screens(sent()[0].events)[0]).toBe('/0');
+    expect(screens(sent()[2].events)[49]).toBe('/449');
     expect(sharer.state().queue).toEqual([]);
   });
 });
@@ -751,6 +1325,37 @@ describe('The allowlist contract', () => {
       batchProblem({ ...envelope, events: [{ ...envelope.events[0], name: 'crashed' }] }),
     ).toBe('events[0].name');
     expect(batchProblem({ ...envelope, phone: 'Monty’s iPhone' })).toBe('phone');
+  });
+
+  test('passes every Usage data event the app can record', async () => {
+    const installDays = [null, '2019-03-01', '2026-12-05', '2027-06-01', 'pre'];
+    const problems: (string | null)[] = [];
+    for (const installDay of installDays) {
+      for (const plantCount of [0, 1, 1e9]) {
+        for (let month = 1; month <= 12; month += 1) {
+          const { sharer, clock, garden, sent } = sharing({ ...USAGE, installDay });
+          Object.assign(garden, {
+            empty: plantCount === 0,
+            plantCount,
+            digestOn: month % 2 === 0,
+            growingStartMonth: month,
+            growingEndMonth: 13 - month,
+          });
+          await sharer.startSession();
+          sharer.viewScreen(`/${'[id]/'.repeat(40)} ?q=1`);
+          for (let count = 0; count < 40; count += 1) sharer.viewScreen(`/Monty's "pot"/${count}`);
+          clock.now = new Date(NOW.getTime() + plantCount * month * 1000);
+          sharer.endSession();
+          await sharer.flush();
+          problems.push(...sent().map(batchProblem));
+          expect(sent()[0].events.map((event) => event.name)).toEqual(
+            expect.arrayContaining(['active_day', 'active_week', 'active_month', 'session']),
+          );
+        }
+      }
+    }
+
+    expect(problems).toEqual(Array(installDays.length * 3 * 12).fill(null));
   });
 
   test('passes every crash the app can record', async () => {
