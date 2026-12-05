@@ -1,0 +1,61 @@
+# Expo: what goes online
+
+The phone goes online for two things only, Sync and Identify, and only in a build that carries the app token. Read this before touching either, a Pairing link, or anything that would send data off the phone. The relay's side is `docs/agents/relay.md`, the Web view's `docs/agents/web.md`.
+
+## The app token gates it all (ADR-0012)
+
+- Only a build carrying the app token goes online at all: `HAS_APP_TOKEN` (`src/ui/useSync.ts`), from `EXPO_PUBLIC_APP_TOKEN` in the git-ignored `.env.local`, inlined at bundle time.
+- The App Store build never carries it (`docs/agents/app-store.md`): Settings has no Sync section, Sync's stored status reads as off, and Pairing links are ignored.
+- Anything new that reaches the relay shows only where `HAS_APP_TOKEN` holds, never unconditionally.
+
+## Identify (ADR-0007, spec #44)
+
+- Hidden in New plant since 2026-09-27 by `IDENTIFY_SHOWN` (`app/plants/new.tsx`). Back on means `HAS_APP_TOKEN`, never `true`.
+- It sends the prepared photo on the user's tap, and never otherwise, through the relay's `POST /identify` on to Pl@ntNet.
+- `src/ui/useIdentify.ts` implements core's `IdentifyRelay` (`src/core/identify.ts`) over `fetch`, shrinks the photo to 1280 px with `prepare` (`src/ui/Photo.tsx`), and maps Pl@ntNet's candidates to Suggestions through `suggestSpecies` and the bundled name index.
+- An answer in any shape but candidates fails inline as "Identify didn't work": the whole run sits in one `try`.
+
+## Sync (ADR-0006, spec #35)
+
+### Who does what
+
+- `createSync` (`src/core/sync.ts`) owns when to upload and the 25 MB Snapshot cap (`SNAPSHOT_CAP_BYTES`, the relay's `MAX_BYTES`), over a `SyncRelay` adapter.
+- `src/ui/useSync.ts` implements the adapter over `fetch` to the relay at `RELAY_URL` (core's, which the Web view reads from too), and seals each Export with expo-crypto: `aesEncryptAsync`, whose combined form is the Snapshot's `iv | ciphertext | tag`.
+- Hermes has no WebCrypto, so crypto in the app is expo-crypto's, never `crypto.subtle`.
+- The key derivation (`deriveSyncKeys`) is core's, taking a SHA-256 function, so the Web view derives the same ids through WebCrypto. `src/test/snapshot-fixture.json`, sealed by WebCrypto, pins it.
+
+### When it uploads
+
+- From the root layout: after every burst of writes (2 s after the last), at launch and back in the foreground. It does nothing while Sync is off.
+- As the app leaves the foreground, `sync.flush()` sends a waiting upload at once rather than after the rest of the delay.
+- `put` sends the sealed Snapshot from a cache file through expo-file-system's `File.upload` with `sessionType: 'background'`, so iOS finishes it while the app is suspended (spec #99, #101). Its promise only settles if this JS runtime is still alive.
+- Each upload builds the whole Export on the JS thread first; its cost is in `docs/agents/expo-data.md`.
+
+### When an upload fails (spec #99)
+
+- A failed upload keeps its kind and the owner's words (`putProblem`, from the adapter's `RelayError` status).
+- No connection, the relay's trouble (408, 429, 5xx) or anything else on the phone is tried again after 1, 2, 4, 8, then every 15 min while the app is open.
+- A refusal (any other status) or a Snapshot too big waits for the next change or Sync now, since each try sends the whole Garden.
+- Settings shows the words in `caution`, and a spinner beside "Syncing…" in Last synced while an upload is on its way (Sync now greyed).
+- The Settings tab takes a `!` badge in `caution` while `syncNeedsOwner` holds: a refusal or too big at once, other failures after an hour.
+- Last synced says how long ago with `syncedAgo` (`src/ui/words.ts`, as the Web view's Synced does), read again every 30 s and on returning to the foreground.
+
+### What the phone keeps
+
+- The key lives in expo-secure-store with `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`: it survives a reinstall but never leaves the device.
+- Sync's status (on, Last synced, the last problem, unsynced writes) is `Documents/sync.json`: gone with the app, never in an Export, and a file so that writing it fires no database change.
+- iCloud restores that file without the key, so a status without a key loads as off (`statusAtLaunch`, core). `syncing` is never kept across launches: an upload the app's end cut off goes again.
+
+### Restore and reset
+
+- Restore from sync (`sync.days`, `sync.restore`) downloads a day's Snapshot, opens it (`AESSealedData.fromCombined`) and runs `importExport`, so a restore is an Import.
+- Reset sync (`sync.reset`) queues behind any upload, `DELETE`s the garden, and only then keeps a new key.
+- What the relay answers is trusted for nothing: a Snapshot opens only under the key (AES-GCM), and a day list in any other shape ends in the restore's alert.
+
+## Pairing links
+
+- A Pairing link opened on the phone is `greenfriends://pair#k=…`, the Web view's Open in Green Friends. `useSync` takes it from expo-linking (`getInitialURL` and the `url` event), and `app/+native-intent.tsx` keeps it off the router, which has no such route.
+- Any web page can open one, and whoever made the link can read whatever syncs under it. So `useSync` asks first unless the phone already syncs under that very key, an empty Garden included: what it gains later would go up under the opened link.
+- Pairing (`sync.pair`) keeps the key behind any upload, offers an empty Garden the latest Snapshot, and turns Sync on without uploading, so a declined restore never replaces today's Snapshot. A Garden with plants uploads under the new key.
+- The key in a link is checked as 43 base64url characters (`keyFromFragment`); anything else is "This Pairing link is damaged".
+- Test it on a simulator with `simctl openurl`. Its "Open in Green Friends?" prompt and the app's alerts need real taps (an XCUITest runner), since they are native.
