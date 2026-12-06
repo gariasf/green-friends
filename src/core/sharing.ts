@@ -7,22 +7,31 @@ import {
   ERROR_MAX_FRAMES,
   ERROR_NAME_MAX_CHARACTERS,
   MESSAGE_MAX_CHARACTERS,
+  DUE_TIMINGS,
+  DUE_TIMING_STARTS_DAYS,
   PLANT_COUNTS,
   PLANT_COUNT_STARTS,
   PRE_INSTALL,
   SCHEMA_VERSION,
   SCREEN_MAX_CHARACTERS,
+  SEARCH_RESULTS,
+  SEARCH_RESULT_STARTS,
   SESSION_DURATIONS,
   SESSION_DURATION_STARTS_MS,
   SESSION_MAX_SCREENS,
   SESSION_MAX_VIEWS,
+  type CareTiming,
   type CrashKind,
   type Envelope,
   type ErrorAlert,
+  type FeatureEvent,
+  type FeatureFields,
   type FieldlessEvent,
   type ThrownFields,
   type SharedEvent,
 } from './allowlist';
+import type { CareStatus } from './care';
+import type { CareEventType } from './careLog';
 import { daysBetween, isoWeek, localDay } from './dates';
 
 export const COLLECTOR_URL = 'https://t.your-green-friends.com';
@@ -45,6 +54,28 @@ const CRASH_REPORT_EVENTS: readonly SharedEvent['name'][] = ['error', 'crash'];
 
 function bucket<Label>(labels: readonly Label[], starts: readonly number[], value: number): Label {
   return labels[Math.max(0, starts.filter((start) => value >= start).length - 1)];
+}
+
+export function careTiming(
+  type: CareEventType,
+  care: Partial<Record<CareEventType, CareStatus>> | undefined,
+): CareTiming {
+  const status = care?.[type === 'soilCheck' ? 'water' : type];
+  if (status?.state === 'upcoming') return 'early';
+  if (status?.state !== 'due') return 'unscheduled';
+  return bucket(DUE_TIMINGS, DUE_TIMING_STARTS_DAYS, status.daysOverdue);
+}
+
+export function plantsBucket(plantCount: number): (typeof PLANT_COUNTS)[number] {
+  return bucket(PLANT_COUNTS, PLANT_COUNT_STARTS, plantCount);
+}
+
+export function searchResultsBucket(resultCount: number): (typeof SEARCH_RESULTS)[number] {
+  return bucket(SEARCH_RESULTS, SEARCH_RESULT_STARTS, resultCount);
+}
+
+function untaken(httpStatus: number): boolean {
+  return httpStatus === 408 || httpStatus === 429 || httpStatus >= 500;
 }
 
 export type SharingState = {
@@ -172,9 +203,10 @@ export type Sharing = {
   shareUsage(on: boolean): void;
   shareCrashReports(on: boolean): void;
   askOnce(): Promise<void>;
-  erase(): void;
+  erase(plantCount: number): void;
   recordError(alert: ErrorAlert, error: unknown, screen: string): void;
   recordCrash(kind: CrashKind, error: unknown, screen: string): void;
+  recordUsage<Name extends keyof FeatureFields>(name: Name, fields: FeatureFields[Name]): void;
   startSession(): Promise<void>;
   viewScreen(route: string): void;
   endSession(): void;
@@ -250,7 +282,7 @@ export function createSharing({
     } catch {
       return;
     }
-    if (signal.aborted || httpStatus === 408 || httpStatus === 429 || httpStatus >= 500) return;
+    if (signal.aborted || untaken(httpStatus)) return;
     const accepted = httpStatus >= 200 && httpStatus < 300;
     set({
       ...withBatchId(state.queue.filter((event) => !batch.includes(event))),
@@ -305,7 +337,7 @@ export function createSharing({
                   DAYS_SINCE_INSTALL_STARTS,
                   daysBetween(installDay, today),
                 ),
-          plants: bucket(PLANT_COUNTS, PLANT_COUNT_STARTS, facts.plantCount),
+          plants: plantsBucket(facts.plantCount),
           digestOn: facts.digestOn,
           growingStartMonth: facts.growingStartMonth,
           growingEndMonth: facts.growingEndMonth,
@@ -370,11 +402,26 @@ export function createSharing({
         asking = false;
       }
     },
-    erase() {
+    erase(plantCount) {
+      const erased: FeatureEvent = {
+        name: 'erase_all',
+        day: localDay(now()),
+        fields: { outcome: 'ok', plants: plantsBucket(plantCount) },
+      };
+      const batchId = state.usageShared ? newBatchId() : null;
+      const erasedBatch = batchId === null ? null : envelope([erased], batchId);
       upload?.abort();
       lastEventNames = [];
       session = null;
       set({ ...SHARING_OFF, installDay: state.installDay, lastActiveDay: state.lastActiveDay });
+      if (erasedBatch === null) return;
+      // Past the queue: with the switches off, nothing recorded would be kept or sent.
+      void collector.send(erasedBatch, new AbortController().signal).then(
+        (httpStatus) => {
+          if (!untaken(httpStatus) && state.lastSent === null) set({ lastSent: erasedBatch });
+        },
+        () => {},
+      );
     },
     recordError(alert, error, screen) {
       if (!state.crashReportsShared) return;
@@ -395,6 +442,10 @@ export function createSharing({
           fields: { kind, ...thrownFields(error, screen), lastEventNames },
         },
       ]);
+    },
+    recordUsage(name, fields) {
+      if (!state.usageShared) return;
+      record([{ name, day: localDay(now()), fields } as FeatureEvent]);
     },
     startSession,
     viewScreen(route) {

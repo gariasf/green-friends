@@ -186,6 +186,57 @@ describe('the collector', () => {
     ]);
   });
 
+  it('writes each feature event with its fields after the day', async () => {
+    const { points, post } = collector();
+    const { sharing, sent } = appSharing({ usageShared: true });
+    sharing.recordUsage('plant_added', { species: 'Q311994', photo: 'camera' });
+    sharing.recordUsage('plant_changed', { change: 'frame' });
+    sharing.recordUsage('care_logged', {
+      type: 'soilCheck',
+      timing: 'overdue-2-3',
+      backdated: false,
+      from: 'today',
+    });
+    sharing.recordUsage('care_changed', { type: 'note', change: 'undo' });
+    sharing.recordUsage('guide_opened', { profile: 'tropical-aroid' });
+    sharing.recordUsage('symptom_opened', { symptom: 'brown-tips' });
+    sharing.recordUsage('species_search', { results: '0', outcome: 'none' });
+    sharing.recordUsage('export', { outcome: 'ok', plants: '7-10' });
+    sharing.recordUsage('import', { outcome: 'error', plants: '0' });
+    sharing.recordUsage('digest_opened', {});
+    await sharing.flush();
+    sharing.erase(60);
+    const [batch, erased] = sent.map((body) => JSON.parse(body) as Envelope);
+
+    expect((await post(batch)).status).toBe(204);
+    expect((await post(erased)).status).toBe(204);
+
+    const shared = (batchId: string) => [
+      ...['1', '1', '1.1.0', '4', 'owner', '27', 'ca', 'ES'],
+      batchId,
+      '2026-12-05',
+    ];
+    expect(points.map(({ indexes, blobs }) => [indexes?.[0], ...(blobs ?? []).slice(10)])).toEqual([
+      ['plant_added', 'Q311994', 'camera'],
+      ['plant_changed', 'frame'],
+      ['care_logged', 'soilCheck', 'overdue-2-3', 'false', 'today'],
+      ['care_changed', 'note', 'undo'],
+      ['guide_opened', 'tropical-aroid'],
+      ['symptom_opened', 'brown-tips'],
+      ['species_search', '0', 'none'],
+      ['export', 'ok', '7-10'],
+      ['import', 'error', '0'],
+      ['digest_opened'],
+      ['erase_all', 'ok', '51+'],
+    ]);
+    expect(points[0].blobs?.slice(0, 10)).toEqual(shared(batch.batchId));
+    expect(points.at(-1)).toEqual({
+      indexes: ['erase_all'],
+      blobs: [...shared(erased.batchId), 'ok', '51+'],
+      doubles: [0],
+    });
+  });
+
   it('writes the same whatever order the batch’s keys came in', async () => {
     const { points, post } = collector();
     const { events, ...envelope } = await appBatch(1);

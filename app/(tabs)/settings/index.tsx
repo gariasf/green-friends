@@ -36,6 +36,7 @@ import { ActionSheetIOS, Alert, AppState, Linking, StyleSheet } from 'react-nati
 
 import { shareExport, type ShareSheet } from '@/src/core/export';
 import { importExport } from '@/src/core/import';
+import { listPlants } from '@/src/core/plants';
 import {
   eraseAllData,
   getSettings,
@@ -50,7 +51,7 @@ import { alertError } from '@/src/ui/Form';
 import { photoFiles } from '@/src/ui/Photo';
 import { colors } from '@/src/ui/theme';
 import { NOTIFICATIONS_OFF, useDigestProblem } from '@/src/ui/useDigests';
-import { sharing, useSharingState } from '@/src/ui/useSharing';
+import { recordGardenOutcome, sharing, useSharingState } from '@/src/ui/useSharing';
 import {
   pairingLink,
   resetSync,
@@ -138,7 +139,9 @@ export default function SettingsScreen() {
         shareSheet(() => setZipping(false)),
         APP_VERSION,
       );
+      recordGardenOutcome('export', 'ok');
     } catch (error) {
+      recordGardenOutcome('export', 'error');
       alertError('Could not export', error);
     } finally {
       exporting.current = false;
@@ -160,8 +163,10 @@ export default function SettingsScreen() {
         if (zip.exists) zip.delete();
       }
       setSettings(getSettings(db));
+      recordGardenOutcome('import', 'ok');
       Alert.alert('Garden imported');
     } catch (error) {
+      recordGardenOutcome('import', 'error');
       alertError('Could not import', error);
     } finally {
       importing.current = false;
@@ -230,10 +235,12 @@ export default function SettingsScreen() {
           text: 'Erase',
           style: 'destructive',
           onPress: () => {
+            const plantCount = listPlants(db).length;
             try {
               eraseAllData(db, photoFiles);
-              sharing.erase();
+              sharing.erase(plantCount);
             } catch (error) {
+              recordGardenOutcome('erase_all', 'error', plantCount);
               alertError('Could not erase all data', error);
             }
             setSettings(getSettings(db));

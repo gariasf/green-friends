@@ -21,7 +21,7 @@ import {
 } from '@/src/ui/Form';
 import { taskHaptic, useSheetEntering } from '@/src/ui/motion';
 import { space, text, TITLE2_MAX_SCALE } from '@/src/ui/theme';
-import { sharing } from '@/src/ui/useSharing';
+import { recordCareLogged, sharing } from '@/src/ui/useSharing';
 
 const LOGGED = [...CARE_TYPES, 'note'] as const;
 
@@ -30,7 +30,8 @@ export default function LogCareSheet() {
     id,
     type: preset,
     note,
-  } = useLocalSearchParams<'/plants/[id]/log', { type?: string; note?: string }>();
+    from,
+  } = useLocalSearchParams<'/plants/[id]/log', { type?: string; note?: string; from?: string }>();
   const [displayName] = useState(() => getDisplayName(db, id));
   // ponytail: evaluates the whole garden to find one plant; fine at dozens of plants, a core read
   // of one plant by id at hundreds.
@@ -52,6 +53,12 @@ export default function LogCareSheet() {
     if (details.problem) return alertError('Could not log it', new Error(details.problem));
     try {
       logCareEvent(db, { plantId: id, type: logged, occurredOn: day, ...details.values });
+      recordCareLogged(
+        logged,
+        inCare?.care,
+        from === 'today' ? 'today' : 'plant',
+        day < localDay(new Date()),
+      );
       taskHaptic();
       leave();
       void sharing.askOnce();

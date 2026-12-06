@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { SPECIES_NONE, type FeatureFields } from '@/src/core/allowlist';
 import { setPlantPhoto } from '@/src/core/photos';
 import {
   CARE_TYPES,
@@ -28,7 +29,7 @@ import { scientificBeneath } from '@/src/ui/words';
 import { PickedSpecies, SpeciesSearch } from '@/src/ui/SpeciesPicker';
 import { colors, group, pressedStyle, space, text } from '@/src/ui/theme';
 import { useIdentify, type IdentifyState } from '@/src/ui/useIdentify';
-import { sharing } from '@/src/ui/useSharing';
+import { recordUsage, sharing } from '@/src/ui/useSharing';
 
 const LAST_DONE_LABEL: Record<CareType, string> = {
   water: 'When did you last water it?',
@@ -75,9 +76,12 @@ export default function NewPlantScreen() {
       alertError('Could not add the plant', error);
       return;
     }
+    const recordAdded = (photo: FeatureFields['plant_added']['photo']) =>
+      recordUsage('plant_added', { species: species?.id ?? SPECIES_NONE, photo });
     try {
       if (picked) setPlantPhoto(db, photoFiles, plant.id, picked.prepared, picked.focus);
     } catch (error) {
+      recordAdded('none');
       // The plant is in: leaving keeps it from being added twice.
       alertError('Plant added without its photo', error, () => {
         leave();
@@ -85,6 +89,7 @@ export default function NewPlantScreen() {
       });
       return;
     }
+    recordAdded(picked?.source ?? 'none');
     leave();
     void sharing.askOnce();
   };
@@ -143,6 +148,7 @@ export default function NewPlantScreen() {
                   onPress: () => setSearching(false),
                 }
               : {
+                  withoutSpecies: true,
                   label: 'Add without a species',
                   line: 'Check the spelling, or add it without a species and give it its own schedule.',
                   onPress: addWithoutSpecies,

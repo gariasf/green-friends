@@ -212,6 +212,83 @@ describe('The allowlist', () => {
     expect(batchProblem(install({ day: '2026-11-01' }))).toBe('events[0].fields.day');
   });
 
+  test('passes a batch holding each feature event', () => {
+    const features = changed((envelope) => {
+      envelope.events = Object.entries({
+        plant_added: { species: 'Q311994', photo: 'camera' },
+        plant_changed: { change: 'frame' },
+        care_logged: { type: 'soilCheck', timing: 'overdue-2-3', backdated: false, from: 'today' },
+        care_changed: { type: 'note', change: 'undo' },
+        guide_opened: { profile: 'tropical-aroid' },
+        symptom_opened: { symptom: 'brown-tips' },
+        species_search: { results: '0', outcome: 'none' },
+        export: { outcome: 'ok', plants: '7-10' },
+        import: { outcome: 'error', plants: '0' },
+        erase_all: { outcome: 'ok', plants: '51+' },
+        digest_opened: {},
+      }).map(([name, fields]) => ({ name, day: '2026-12-05', fields }));
+    });
+
+    expect(batchProblem(features)).toBeNull();
+  });
+
+  test('refuses a feature event changed on its way', () => {
+    const problem = (name: string, fields: object) =>
+      batchProblem(
+        changed((envelope) => {
+          envelope.events = [{ name, day: '2026-12-05', fields }];
+        }),
+      );
+    const logged = { type: 'water', timing: 'due', backdated: false, from: 'today' };
+
+    expect(problem('care_logged', logged)).toBeNull();
+    expect(problem('care_logged', { ...logged, type: 'prune' })).toBe('events[0].fields.type');
+    expect(problem('care_logged', { ...logged, timing: '2 days' })).toBe('events[0].fields.timing');
+    expect(problem('care_logged', { ...logged, backdated: '2026-12-01' })).toBe(
+      'events[0].fields.backdated',
+    );
+    expect(problem('care_logged', { ...logged, from: 'Monty’s page' })).toBe(
+      'events[0].fields.from',
+    );
+    expect(problem('care_logged', { ...logged, note: 'Looks thirsty' })).toBe(
+      'events[0].fields.note',
+    );
+    expect(problem('care_changed', { type: 'water', change: 'moved' })).toBe(
+      'events[0].fields.change',
+    );
+    expect(problem('plant_added', { species: 'Monstera', photo: 'none' })).toBe(
+      'events[0].fields.species',
+    );
+    expect(problem('plant_added', { species: `Q${'1'.repeat(16)}`, photo: 'none' })).toBe(
+      'events[0].fields.species',
+    );
+    expect(problem('plant_added', { species: 'Q1', photo: 'IMG_0042.jpg' })).toBe(
+      'events[0].fields.photo',
+    );
+    expect(problem('plant_changed', { change: 'renamed to Monty' })).toBe(
+      'events[0].fields.change',
+    );
+    expect(problem('guide_opened', { profile: 'Monty’s fern' })).toBe('events[0].fields.profile');
+    expect(problem('guide_opened', { profile: 'a'.repeat(41) })).toBe('events[0].fields.profile');
+    expect(problem('symptom_opened', { symptom: 'Brown tips' })).toBe('events[0].fields.symptom');
+    expect(problem('species_search', { results: '2-5', outcome: 'picked', query: 'mons' })).toBe(
+      'events[0].fields.query',
+    );
+    expect(problem('species_search', { results: '3', outcome: 'picked' })).toBe(
+      'events[0].fields.results',
+    );
+    expect(problem('species_search', { results: '0', outcome: 'gave up' })).toBe(
+      'events[0].fields.outcome',
+    );
+    expect(problem('export', { outcome: 'ok', plants: '8' })).toBe('events[0].fields.plants');
+    expect(problem('import', { outcome: 'damaged', plants: '7-10' })).toBe(
+      'events[0].fields.outcome',
+    );
+    expect(problem('erase_all', { outcome: 'ok' })).toBe('events[0].fields.plants');
+    expect(problem('digest_opened', { time: '08:00' })).toBe('events[0].fields.time');
+    expect(problem('plant_watered', {})).toBe('events[0].name');
+  });
+
   test('refuses more events than a batch holds, and anything that is no batch', () => {
     const event = batch().events[0];
     expect(

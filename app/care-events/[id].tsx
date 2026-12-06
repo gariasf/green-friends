@@ -18,6 +18,7 @@ import {
 } from '@/src/ui/Form';
 import { useSheetEntering } from '@/src/ui/motion';
 import { colors, font, space, text, TITLE2_MAX_SCALE } from '@/src/ui/theme';
+import { recordUsage } from '@/src/ui/useSharing';
 
 const DELETE_LINE = {
   water: 'Due dates then count from the rest of the log.',
@@ -34,15 +35,14 @@ export default function CareEventSheet() {
   const [occurredOn, setOccurredOn] = useState(event.occurredOn);
   const details = useCareEventDetails(event.type, event);
   const enter = useSheetEntering();
-  const leave = useConfirmDiscard(
-    details.changed || occurredOn !== event.occurredOn,
-    'Discard your changes?',
-  );
+  const changed = details.changed || occurredOn !== event.occurredOn;
+  const leave = useConfirmDiscard(changed, 'Discard your changes?');
 
   const save = () => {
     if (details.problem) return alertError('Could not save it', new Error(details.problem));
     try {
       editCareEvent(db, event.id, { occurredOn, ...details.values });
+      if (changed) recordUsage('care_changed', { type: event.type, change: 'edit' });
       leave();
     } catch (error) {
       alertError('Could not save it', error);
@@ -57,6 +57,7 @@ export default function CareEventSheet() {
         style: 'destructive',
         onPress: () => {
           deleteCareEvent(db, event.id);
+          recordUsage('care_changed', { type: event.type, change: 'delete' });
           leave();
         },
       },

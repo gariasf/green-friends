@@ -2,7 +2,6 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { setPlantPhoto } from '@/src/core/photos';
 import {
   archivePlant,
   deletePlant,
@@ -18,11 +17,18 @@ import { db } from '@/src/db/client';
 import { useCareSchedule } from '@/src/ui/CareSchedule';
 import { alertError, confirmItem, Field, TextButton, useConfirmDiscard } from '@/src/ui/Form';
 import { optionalNumber, potSizeProblem } from '@/src/ui/formInput';
-import { PhotoRow, photoFiles, photoUri, usePhotoPicker, useStagedPhoto } from '@/src/ui/Photo';
+import {
+  PhotoRow,
+  photoFiles,
+  photoUri,
+  replacePhoto,
+  usePhotoPicker,
+  useStagedPhoto,
+} from '@/src/ui/Photo';
 import { scientificBeneath } from '@/src/ui/words';
 import { PickedSpecies, SpeciesSearch } from '@/src/ui/SpeciesPicker';
 import { colors, group, pressedStyle, space, text } from '@/src/ui/theme';
-import { sharing } from '@/src/ui/useSharing';
+import { recordUsage, sharing } from '@/src/ui/useSharing';
 
 export default function EditPlantScreen() {
   const { id } = useLocalSearchParams<'/plants/[id]/edit'>();
@@ -41,13 +47,13 @@ export default function EditPlantScreen() {
   const [potSizeCm, setPotSizeCm] = useState(plant.potSizeCm?.toString() ?? '');
   const [soil, setSoil] = useState(plant.soil ?? '');
   const schedule = useCareSchedule(plant, species);
-  const changed =
+  const edited =
     (species !== null && species.id !== plant.speciesId) ||
     nickname !== (plant.nickname ?? '') ||
     potSizeCm !== (plant.potSizeCm?.toString() ?? '') ||
     soil !== (plant.soil ?? '') ||
-    staged.picked !== null ||
     schedule.changed;
+  const changed = edited || staged.picked !== null;
   const leave = useConfirmDiscard(changed, 'Discard your changes?');
 
   const apply = (): boolean => {
@@ -64,9 +70,8 @@ export default function EditPlantScreen() {
         soil,
         ...schedule.overrides,
       });
-      if (staged.picked) {
-        setPlantPhoto(db, photoFiles, plant.id, staged.picked.prepared, staged.picked.focus);
-      }
+      if (edited) recordUsage('plant_changed', { change: 'edit' });
+      if (staged.picked) replacePhoto(plant.id, staged.picked);
       void sharing.askOnce();
       return true;
     } catch (error) {
@@ -92,6 +97,7 @@ export default function EditPlantScreen() {
           style: 'destructive',
           onPress: () => {
             deletePlant(db, photoFiles, plant.id);
+            recordUsage('plant_changed', { change: 'delete' });
             leave();
           },
         },
@@ -195,13 +201,19 @@ export default function EditPlantScreen() {
           <Action
             label="Unarchive"
             hint="Back in care, due as its Care Log says."
-            onPress={thenLeave(() => unarchivePlant(db, plant.id))}
+            onPress={thenLeave(() => {
+              unarchivePlant(db, plant.id);
+              recordUsage('plant_changed', { change: 'unarchive' });
+            })}
           />
         ) : (
           <Action
             label="Archive"
             hint="Died or given away: it moves to Archived, its Care Log and photo kept."
-            onPress={thenLeave(() => archivePlant(db, plant.id))}
+            onPress={thenLeave(() => {
+              archivePlant(db, plant.id);
+              recordUsage('plant_changed', { change: 'archive' });
+            })}
           />
         )}
         <TextButton label="Delete plant" destructive onPress={remove} style={styles.centered} />

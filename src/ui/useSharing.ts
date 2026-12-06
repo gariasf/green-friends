@@ -5,15 +5,19 @@ import { useSegments } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 import { Alert, AppState, Platform, Settings } from 'react-native';
 
-import type { CrashKind, ErrorAlert } from '@/src/core/allowlist';
+import type { CrashKind, ErrorAlert, FeatureFields } from '@/src/core/allowlist';
+import type { PlantCare } from '@/src/core/care';
+import type { CareEventType } from '@/src/core/careLog';
 import { isGardenEmpty, listPlants } from '@/src/core/plants';
 import { getSettings } from '@/src/core/settings';
 import {
   ASK,
   COLLECTOR_URL,
   SHARING_OFF,
+  careTiming,
   createSharing,
   localeOf,
+  plantsBucket,
   type Ask,
   type Collector,
   type GardenFacts,
@@ -22,6 +26,7 @@ import {
 } from '@/src/core/sharing';
 import { db } from '@/src/db/client';
 import { HAS_APP_TOKEN } from '@/src/ui/appToken';
+import { DIGEST_ID_PREFIX } from '@/src/ui/useDigests';
 
 // A development build never reaches the collector: its batches go to `wrangler dev` only.
 const BATCH_URL = `${__DEV__ ? 'http://localhost:8787' : COLLECTOR_URL}/v1/batch`;
@@ -138,6 +143,36 @@ export function recordCrash(kind: CrashKind, error: unknown, segments?: string[]
   quietly(() => sharing.recordCrash(kind, error, segments ? routeOf(segments) : screen));
 }
 
+export function recordUsage<Name extends keyof FeatureFields>(
+  name: Name,
+  fields: FeatureFields[Name],
+): void {
+  quietly(() => sharing.recordUsage(name, fields));
+}
+
+// The care as it stood before the log: read after it, nothing is due.
+export function recordCareLogged(
+  type: CareEventType,
+  care: PlantCare['care'] | undefined,
+  from: FeatureFields['care_logged']['from'],
+  backdated = false,
+): void {
+  recordUsage('care_logged', { type, timing: careTiming(type, care), backdated, from });
+}
+
+export function recordGardenOutcome(
+  name: 'export' | 'import' | 'erase_all',
+  outcome: FeatureFields['export']['outcome'],
+  plantCount?: number,
+): void {
+  quietly(() =>
+    sharing.recordUsage(name, {
+      outcome,
+      plants: plantsBucket(plantCount ?? listPlants(db).length),
+    }),
+  );
+}
+
 const reactNativeHandler = ErrorUtils.getGlobalHandler();
 // Recorded before the hand-over: React Native's handler ends the app on a fatal error.
 ErrorUtils.setGlobalHandler((error, isFatal) => {
@@ -166,6 +201,13 @@ export function useSharing(): void {
     screen = routeOf(segments);
     sharing.viewScreen(screen);
   }, [segments]);
+  const tapped = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    if (!tapped?.notification.request.identifier.startsWith(DIGEST_ID_PREFIX)) return;
+    // Cleared: mounted again, this would count the same tap twice.
+    Notifications.clearLastNotificationResponse();
+    recordUsage('digest_opened', {});
+  }, [tapped]);
   useEffect(() => {
     // iOS can launch the app in the background, where nobody uses it: no session, no ping.
     if (AppState.currentState === 'active') void sharing.startSession();

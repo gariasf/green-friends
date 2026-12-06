@@ -13,6 +13,7 @@ import { CARE_COPY } from '@/src/ui/CareEvent';
 import { Segmented } from '@/src/ui/Form';
 import { Icon, type IconName } from '@/src/ui/Icon';
 import { colors, font, group, pressedStyle, radius, space, text } from '@/src/ui/theme';
+import { recordUsage } from '@/src/ui/useSharing';
 import {
   feedLine,
   isAllYear,
@@ -159,7 +160,10 @@ export function CareGroup({
               symbol="guide"
               tint={colors.tint}
               title="Full Care Guide"
-              onPress={() => router.push({ pathname: '/plants/[id]/guide', params: { id } })}
+              onPress={() => {
+                recordUsage('guide_opened', { profile: profile.id });
+                router.push({ pathname: '/plants/[id]/guide', params: { id } });
+              }}
             />
           </>
         ) : (

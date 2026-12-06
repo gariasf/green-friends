@@ -28,6 +28,11 @@ It's its own npm package, like `relay/`: root `npm test` and `npm run typecheck`
 - An `install`, an `active_week` and an `active_month` have no fields: their blobs end at `blob10`.
 - An `active_day` fills `blob11`–`15`: daysSinceInstall, plants, digestOn (`true` or `false`), growingStartMonth, growingEndMonth.
 - A `session` fills `blob11`–`12`: views, one `route=count` a line, and duration.
+- A `plant_added` fills `blob11`–`12`: species, photo. A `plant_changed` fills `blob11`: change.
+- A `care_logged` fills `blob11`–`14`: type, timing, backdated (`true` or `false`), from. A `care_changed` fills `blob11`–`12`: type, change.
+- A `guide_opened` fills `blob11` with the Care Profile's id, a `symptom_opened` with the Symptom's.
+- A `species_search` fills `blob11`–`12`: results, outcome.
+- An `export`, an `import` and an `erase_all` fill `blob11`–`12`: outcome, plants. A `digest_opened` has no fields.
 - An `error` fills `blob11`–`15`: alert, name, message, frames, screen.
 - A `crash` fills `blob11`–`16`: kind, name, message, frames, screen, lastEventNames. `blob12`–`15` hold the same in both.
 - `batchId` with `double1` names one event, which is how a reader drops duplicates. The id is random for each batch and stays with the phone's queue only until that batch lands (after that it's only inside the last batch sent, which See what's sent shows), so a batch sent twice (its 204 lost on the way back) carries the same id both times. It says nothing about the phone.

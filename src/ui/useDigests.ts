@@ -7,6 +7,8 @@ import { db } from '@/src/db/client';
 import { namesLine, plantsNeedYou } from '@/src/ui/words';
 import { useAfterWritesOrForeground } from '@/src/ui/useAfterWrites';
 
+export const DIGEST_ID_PREFIX = 'digest-';
+
 export const NOTIFICATIONS_OFF =
   'Notifications are off for Green Friends, so no Daily Digest arrives.';
 
@@ -61,7 +63,7 @@ function schedule({ day, time, displayNames }: Digest): Promise<string> {
   const [year, month, date] = day.split('-').map(Number);
   const [hour, minute] = time.split(':').map(Number);
   return Notifications.scheduleNotificationAsync({
-    identifier: `digest-${day}`,
+    identifier: `${DIGEST_ID_PREFIX}${day}`,
     content: { title: plantsNeedYou(displayNames.length), body: namesLine(displayNames) },
     // Calendar fields, not an instant: iOS refuses an instant already past.
     trigger: {

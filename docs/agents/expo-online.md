@@ -10,11 +10,11 @@ The phone goes online for three things only. Sync and Identify need a build that
 
 ## Sharing (ADR-0013, spec #113)
 
-Nothing is recorded to be sent, and nothing is sent, until the user says yes: two switches, Share usage and Share crash reports, both off until the ask is answered or one is turned on under Help improve Green Friends in Settings. The one thing kept before that is the install day, which never leaves the phone. Share usage records which days, weeks and months the app was used and each session's screens; what was done in them comes with #118. The token plays no part, but for the envelope's `channel`: `owner` with it, `store` without.
+Nothing is recorded to be sent, and nothing is sent, until the user says yes: two switches, Share usage and Share crash reports, both off until the ask is answered or one is turned on under Help improve Green Friends in Settings. The one thing kept before that is the install day, which never leaves the phone. Share usage records which days, weeks and months the app was used, each session's screens, and what was done in them (Feature events, below). The token plays no part, but for the envelope's `channel`: `owner` with it, `store` without.
 
 ### Who does what
 
-- `createSharing` (`src/core/sharing.ts`) owns the switches, the ask's once, the active pings, the session, the bucketing, the queue and its caps, the scrubbing and the envelope, over three adapters: `Collector`; `Ask`, the alert; and `garden`, which reads `GardenFacts`. `src/ui/useSharing.ts` implements them and keeps the state.
+- `createSharing` (`src/core/sharing.ts`) owns the switches, the ask's once, the active pings, the session, the feature events, the bucketing, the queue and its caps, the scrubbing and the envelope, over three adapters: `Collector`; `Ask`, the alert; and `garden`, which reads `GardenFacts`. `src/ui/useSharing.ts` implements them and keeps the state.
 - `src/core/allowlist.ts` is everything a batch may hold, shared with the collector, which refuses a batch with anything else. Changing what's sent starts there (`docs/agents/collector.md`).
 - `alertError` (`src/ui/Form.tsx`) records an `error` before it shows its alert: which alert, the error's name, its message, its frames and the screen. Its title is one of the allowlist's `ERROR_ALERTS`.
 - What fails without an alert is recorded as a `crash`, of one of three kinds (`CRASH_KINDS`), from `src/ui/useSharing.ts`:
@@ -30,12 +30,12 @@ Nothing is recorded to be sent, and nothing is sent, until the user says yes: tw
 - **Its answers** set both switches: Share both, Only crash reports, and Don't share, the alert's cancel button. A switch turned on by hand earlier follows the answer.
 - **Its words** are `ASK`, beside `CONSENT_VERSION`. A change to the words takes a new version.
 - **The consent version** an envelope carries is the one the user agreed under: the current one when a switch is turned on or the ask is answered with something shared. A switch turned off leaves it.
-- **Erase all data** calls `sharing.erase()`: both switches off, nothing waiting, no last batch, no session, and the ask comes again. The install day and the last active day stay, so a ping that went isn't sent again.
+- **Erase all data** calls `sharing.erase(plantCount)`: both switches off, nothing waiting, no session, and the ask comes again. The install day and the last active day stay, so a ping that went isn't sent again. While usage was shared it sends one last batch, its own `erase_all` (Feature events).
 - The alert is native, so checking it on the simulator takes real taps (an XCUITest runner).
 
 ### Usage data
 
-Recorded only while Share usage is on, by `createSharing`, from three calls `useSharing` makes: `startSession` at launch and each time the app comes forward, `viewScreen` on every navigation, `endSession` as the app leaves. A launch in the background (iOS handing back a finished upload) starts nothing.
+Recorded only while Share usage is on, by `createSharing`. The pings and the session come from three calls `useSharing` makes: `startSession` at launch and each time the app comes forward, `viewScreen` on every navigation, `endSession` as the app leaves. A launch in the background (iOS handing back a finished upload) starts nothing.
 
 - **The active pings** go with the first use of a local day, in this order:
   - `install`, once in the install's life, with the first ping ever. Its day is the day it's recorded, never the install day.
@@ -55,13 +55,41 @@ Recorded only while Share usage is on, by `createSharing`, from three calls `use
   - A session the app ends in the foreground (a crash, a kill) is never recorded.
 - **`garden` reads the database and the notification permission**, so a ping waits for it, and a read that fails (a failed boot) leaves the ping for the next use. A send never waits for a ping.
 
+### Feature events
+
+One `recordUsage(name, fields)` call (`src/ui/useSharing.ts`) after the action has succeeded, or after it has failed where the event carries an `outcome`, kept only while Share usage is on. A new action worth counting calls it too, with an event the allowlist names. No field holds a name, a Note, or anything typed or searched: each is an enumeration, a bucket label or an id the app ships with.
+
+| Event                           | Recorded by                                                                                                                                              | Fields                                                                                        |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `plant_added`                   | New plant's Add                                                                                                                                          | `species`: the catalog Species id, or `none`; `photo`: `camera`, `library` or `none`          |
+| `plant_changed`                 | Edit plant's Save where anything but the photo changed (`edit`), Archive, Unarchive, Delete plant, and a photo set on a plant that exists (`photo`, with `frame` where its frame was moved by hand) | `change`                                                                                      |
+| `care_logged`                   | Today's circles and Not dry yet, the Plant screen's tiles, the log sheet                                                                                | `type`, `timing`, `backdated`, `from`                                                         |
+| `care_changed`                  | the Care Event sheet's Save where something changed (`edit`) and Delete, and an Undo (`undo`)                                                                                   | `type`, `change`                                                                              |
+| `guide_opened`                  | the Plant screen's Full Care Guide row                                                                                                                   | `profile`: the Care Profile's id                                                              |
+| `symptom_opened`                | a Symptom's row                                                                                                                                          | `symptom`: the Symptom's id                                                                   |
+| `species_search`                | the species search, as it closes                                                                                                                         | `results`: `0`, `1`, `2-5` or `6+`; `outcome`: `picked`, `none` or `cancelled`                |
+| `export`, `import`, `erase_all` | Settings                                                                                                                                                 | `outcome`: `ok` or `error`; `plants`: `active_day`'s bucket of the plants being cared for     |
+| `digest_opened`                 | a tap on a Daily Digest (`useSharing`)                                                                                                                   | none                                                                                          |
+
+- **Nothing from before the answer:** the plant or care that brings the ask is itself never recorded, since Share usage is still off as it's saved.
+- **`timing`** (`careTiming`) is the care's status as the app showed it before the log, so `recordCareLogged` takes the care read before the write:
+  - `early` while it was upcoming, `due` on its day, then `overdue-1`, `overdue-2-3`, `overdue-4-7`, `overdue-8+`.
+  - `unscheduled` for care with no Care Schedule or Paused, for a Note, and for a plant out of care.
+  - A Soil check takes watering's.
+- **`backdated`** says the log's day was moved back. Its timing is still today's status, never that day's.
+- **`from`** is `today` for Today's own buttons and for the log sheet its More menu opens (the `from` param of `/plants/[id]/log`), and `plant` for everything else.
+- **`species_search`** is recorded once per search, as `SpeciesSearch` goes away, and only if something was typed. `results` counts what the last text typed found, `none` is Add without a species, and `cancelled` is a search left any other way, a Keep under the results included.
+- **`plant_added`'s `photo`** is `none` where the photo failed to save. A frame moved by hand on a new plant's photo records nothing.
+- **`export` is `ok`** once the share sheet has closed, whatever was done with the zip. An Import the user cancels in the file picker records nothing, and neither does Restore from sync.
+- **`erase_all` is sent by the erase itself:** once the switches are off nothing can be recorded, so `sharing.erase` sends a batch of its own holding the one event, with the count of plants from before. It goes once, with no retry, and what was waiting is deleted unsent. An erase that fails records `error` the usual way, with the same count.
+
 ### See what's sent
 
 - A row under the switches opens `app/(tabs)/settings/sent.tsx`: the batch waiting and the last one sent, as indented JSON.
 - **Waiting** is `sharing.waiting()`, the next batch byte for byte as it will go, its id included. It's built on each read, since the envelope's version, language and region are read as it goes.
 - **Last sent** is the state's `lastSent`: the last batch the collector answered, a refusal included. A batch it couldn't take (408, 429, 5xx, no connection) stays waiting instead.
 - A batch cancelled on its way (a switch turned off, Erase all data) is never shown as sent, though it may have reached the collector.
-- After Erase all data or a reinstall there's no last batch, whatever went before: the empty line says "Nothing on record", never that nothing was sent.
+- After a reinstall there's no last batch, whatever went before: the empty line says "Nothing on record", never that nothing was sent. After Erase all data the last batch is the erase's own once the collector has answered it, or none where usage wasn't shared or the collector couldn't take it.
 
 ### What a report holds
 

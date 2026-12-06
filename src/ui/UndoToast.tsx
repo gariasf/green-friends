@@ -9,6 +9,7 @@ import { db } from '@/src/db/client';
 import { TextButton } from '@/src/ui/Form';
 import { useToastMotion } from '@/src/ui/motion';
 import { colors, font, radius, space, text } from '@/src/ui/theme';
+import { recordUsage } from '@/src/ui/useSharing';
 
 const UNDO_MS = 4000;
 
@@ -32,7 +33,9 @@ export function useUndoToast(onUndone?: () => void) {
   }, [undo, screenReader]);
 
   const revert = ({ eventIds }: Undo) => {
-    for (const id of eventIds) deleteCareEvent(db, id);
+    for (const id of eventIds) {
+      recordUsage('care_changed', { type: deleteCareEvent(db, id).type, change: 'undo' });
+    }
     onUndone?.();
     setUndo(null);
   };

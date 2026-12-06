@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import speciesIndex from '@/assets/species-index.json';
+import type { FeatureFields } from '@/src/core/allowlist';
+import { searchResultsBucket } from '@/src/core/sharing';
 import { otherNames, searchSpecies, type OtherNames, type Species } from '@/src/core/species';
 import { db } from '@/src/db/client';
 import { EmptyState } from '@/src/ui/EmptyState';
@@ -17,6 +19,9 @@ import {
   space,
   text,
 } from '@/src/ui/theme';
+import { recordUsage } from '@/src/ui/useSharing';
+
+type SearchOutcome = FeatureFields['species_search']['outcome'];
 
 let others: OtherNames | undefined;
 
@@ -29,10 +34,34 @@ export function SpeciesSearch({
   fallback,
 }: {
   onPick: (species: Species) => void;
-  fallback: { label: string; line: string; onPress: () => void };
+  fallback: { label: string; line: string; onPress: () => void; withoutSpecies?: true };
 }) {
   const [query, setQuery] = useState('');
   const matches = useMemo(() => searchSpecies(db, query, indexNames()), [query]);
+  const searched = useRef<{ resultCount: number; outcome: SearchOutcome }>(null);
+  useEffect(() => {
+    if (query.trim() !== '') {
+      searched.current = { resultCount: matches.length, outcome: 'cancelled' };
+    }
+  }, [query, matches]);
+  useEffect(
+    () => () => {
+      const search = searched.current;
+      if (!search) return;
+      recordUsage('species_search', {
+        results: searchResultsBucket(search.resultCount),
+        outcome: search.outcome,
+      });
+    },
+    [],
+  );
+  const endSearch = (outcome: SearchOutcome) => {
+    if (searched.current) searched.current.outcome = outcome;
+  };
+  const takeFallback = () => {
+    if (fallback.withoutSpecies) endSearch('none');
+    fallback.onPress();
+  };
   return (
     <>
       <Field
@@ -56,7 +85,10 @@ export function SpeciesSearch({
               index > 0 && group.divider,
               pressed && pressedStyle.row,
             ]}
-            onPress={() => onPick(match)}
+            onPress={() => {
+              endSearch('picked');
+              onPick(match);
+            }}
           >
             <Text style={text.body}>{match.colloquialName}</Text>
             {scientific && <Text style={styles.scientific}>{scientific}</Text>}
@@ -68,10 +100,10 @@ export function SpeciesSearch({
           symbol="search"
           title="Not in the catalog"
           line={fallback.line}
-          action={{ label: fallback.label, onPress: fallback.onPress }}
+          action={{ label: fallback.label, onPress: takeFallback }}
         />
       ) : (
-        <TextButton label={fallback.label} onPress={fallback.onPress} />
+        <TextButton label={fallback.label} onPress={takeFallback} />
       )}
     </>
   );

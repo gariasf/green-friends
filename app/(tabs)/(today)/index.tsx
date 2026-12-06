@@ -29,7 +29,7 @@ import {
 } from '@/src/ui/theme';
 import { useUndoToast } from '@/src/ui/UndoToast';
 import { useAfterWritesOrForeground } from '@/src/ui/useAfterWrites';
-import { sharing } from '@/src/ui/useSharing';
+import { recordCareLogged, sharing } from '@/src/ui/useSharing';
 import {
   nextCareLine,
   nextCareWhen,
@@ -45,6 +45,7 @@ export default function TodayScreen() {
 
   const log = (plant: PlantCare, types: CareType[]) => {
     const eventIds = types.map((type) => logCareEvent(db, { plantId: plant.id, type }).id);
+    for (const type of types) recordCareLogged(type, plant.care, 'today');
     refresh();
     undo.offer(
       types.length === 1
@@ -57,6 +58,7 @@ export default function TodayScreen() {
 
   const notDry = (plant: PlantCare) => {
     const event = logCareEvent(db, { plantId: plant.id, type: 'soilCheck' });
+    recordCareLogged('soilCheck', plant.care, 'today');
     tickHaptic();
     const water = evaluateCare(db, today).find((after) => after.id === plant.id)?.care.water;
     refresh();
@@ -140,9 +142,12 @@ const MORE = [
 function openPicked({ id }: PlantCare, action: string) {
   switch (action) {
     case 'log':
-      return router.push({ pathname: '/plants/[id]/log', params: { id } });
+      return router.push({ pathname: '/plants/[id]/log', params: { id, from: 'today' } });
     case 'note':
-      return router.push({ pathname: '/plants/[id]/log', params: { id, type: 'note' } });
+      return router.push({
+        pathname: '/plants/[id]/log',
+        params: { id, type: 'note', from: 'today' },
+      });
     case 'edit':
       return router.push({ pathname: '/plants/[id]/edit', params: { id } });
   }

@@ -5,6 +5,7 @@ import type { Symptom } from '@/src/core/careGuide';
 import { Row } from '@/src/ui/CareGuide';
 import { guides } from '@/src/ui/guides';
 import { colors, group, space } from '@/src/ui/theme';
+import { recordUsage } from '@/src/ui/useSharing';
 import { SYMPTOM_GROUPS, SYMPTOMS_TITLE } from '@/src/ui/words';
 
 const GROUP_SYMBOL = {
@@ -31,12 +32,13 @@ export default function SymptomsScreen() {
                   first={index === 0}
                   {...GROUP_SYMBOL[kind]}
                   title={symptom.name}
-                  onPress={() =>
+                  onPress={() => {
+                    recordUsage('symptom_opened', { symptom: symptom.id });
                     router.push({
                       pathname: '/plants/[id]/symptom/[symptom]',
                       params: { id, symptom: symptom.id },
-                    })
-                  }
+                    });
+                  }}
                 />
               ))}
           </View>

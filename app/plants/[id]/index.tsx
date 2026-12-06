@@ -21,7 +21,6 @@ import {
   type CareEventType,
 } from '@/src/core/careLog';
 import { localDay } from '@/src/core/dates';
-import { setPlantPhoto } from '@/src/core/photos';
 import {
   CARE_TYPES,
   getPlant,
@@ -42,9 +41,9 @@ import { heroDrift, heroStretch, tickHaptic, useHeroEntering } from '@/src/ui/mo
 import {
   coverStyle,
   HERO_HEIGHT,
-  photoFiles,
   photoUri,
   PlantPhoto,
+  replacePhoto,
   usePhotoPicker,
 } from '@/src/ui/Photo';
 import {
@@ -60,7 +59,7 @@ import {
 } from '@/src/ui/theme';
 import { useUndoToast } from '@/src/ui/UndoToast';
 import { useAfterWritesOrForeground } from '@/src/ui/useAfterWrites';
-import { sharing } from '@/src/ui/useSharing';
+import { recordCareLogged, recordUsage, sharing } from '@/src/ui/useSharing';
 import { dayLabel, scientificBeneath, tileLine, tileValue, whoseSchedule } from '@/src/ui/words';
 
 export default function PlantScreen() {
@@ -87,9 +86,7 @@ export default function PlantScreen() {
     },
   );
   const heroEntering = useHeroEntering();
-  const photoPicker = usePhotoPicker(({ prepared, focus }) =>
-    setPlantPhoto(db, photoFiles, id, prepared, focus),
-  );
+  const photoPicker = usePhotoPicker((picked) => replacePhoto(id, picked));
   if (!plant) return null;
 
   const { care, events, photo, row, today } = plant;
@@ -102,6 +99,7 @@ export default function PlantScreen() {
   const badge = plant.toxicToPets !== null && <Toxicity toxic={plant.toxicToPets} />;
   const done = (type: CareType) => {
     const event = logCareEvent(db, { plantId: id, type });
+    recordCareLogged(type, care ?? undefined, 'plant');
     tickHaptic();
     undo.offer(`${CARE_COPY[type].done} ${plant.displayName}`, [event.id]);
     void sharing.askOnce();
@@ -216,7 +214,13 @@ export default function PlantScreen() {
             <Text style={[text.subheadline, !accessibilitySize(fontScale) && styles.grow]}>
               Archived: out of care, its Care Log kept.
             </Text>
-            <TextButton label="Unarchive" onPress={() => unarchivePlant(db, id)} />
+            <TextButton
+              label="Unarchive"
+              onPress={() => {
+                unarchivePlant(db, id);
+                recordUsage('plant_changed', { change: 'unarchive' });
+              }}
+            />
           </View>
         )}
 

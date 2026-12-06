@@ -92,7 +92,7 @@ A side effect outside the database goes through a small adapter the core functio
 ## Routes
 
 - After adding a file under `app/`, regenerate the typed-routes declaration (`npx expo customize tsconfig.json`, or start the dev server once), or `npm run typecheck` rejects the new `href`.
-- A link into the app (`greenfriends://…`) reaches any route. No route writes on opening: the log sheet takes its `type` and `note` params as a preset, and saves only on a tap.
+- A link into the app (`greenfriends://…`) reaches any route. No route writes on opening: the log sheet takes its `type` and `note` params as a preset, and saves only on a tap. Its `from` param says where it was opened from, for `care_logged` (Feature events, `docs/agents/expo-online.md`).
 
 ## Failures
 

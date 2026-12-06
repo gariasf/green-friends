@@ -23,12 +23,14 @@ import {
   coverFrame,
   photosWithoutFocus,
   setPhotoFocus,
+  setPlantPhoto,
   type Focus,
   type PhotoFiles,
 } from '@/src/core/photos';
 import { db } from '@/src/db/client';
 import { alertError, TextButton } from '@/src/ui/Form';
 import { colors, font, pressedStyle, radius, space, text } from '@/src/ui/theme';
+import { recordUsage } from '@/src/ui/useSharing';
 
 // In Documents, which the system never clears (ADR-0001).
 const folder = new Directory(Paths.document, 'photos');
@@ -73,9 +75,16 @@ export function useFindMissingFocus(): void {
 
 const LONG_EDGE = 1600;
 
-export type Picked = { prepared: string; focus: Focus | null };
+type PhotoSource = 'camera' | 'library';
 
-type Found = { prepared: string; focus: Focus; byVision: boolean };
+export type Picked = {
+  prepared: string;
+  focus: Focus | null;
+  source: PhotoSource;
+  framed: boolean;
+};
+
+type Found = { prepared: string; focus: Focus; byVision: boolean; source: PhotoSource };
 
 export const HERO_HEIGHT = 0.92;
 
@@ -96,7 +105,12 @@ export function usePhotoPicker(onPick: (picked: Picked) => void): {
         }}
         onUse={(focus, moved) => {
           setFound(null);
-          onPick({ prepared: found.prepared, focus: found.byVision || moved ? focus : null });
+          onPick({
+            prepared: found.prepared,
+            focus: found.byVision || moved ? focus : null,
+            source: found.source,
+            framed: moved,
+          });
         }}
       />
     ),
@@ -106,17 +120,20 @@ export function usePhotoPicker(onPick: (picked: Picked) => void): {
 async function choosePhoto(onFound: (found: Found) => void): Promise<void> {
   let prepared: string | null = null;
   try {
-    prepared = await pickPhoto();
-    if (!prepared) return;
+    const picked = await pickPhoto();
+    if (!picked) return;
+    const { source } = picked;
+    prepared = picked.prepared;
     const file = prepared;
     const found = await findFocus(file).then(
-      (focus) => ({ prepared: file, focus, byVision: true }),
+      (focus) => ({ prepared: file, focus, byVision: true, source }),
       async () => {
         const { width, height } = await Image.getSize(file);
         return {
           prepared: file,
           focus: { x: 0.5, y: 0.5, aspect: width / height },
           byVision: false,
+          source,
         };
       },
     );
@@ -125,6 +142,12 @@ async function choosePhoto(onFound: (found: Found) => void): Promise<void> {
     if (prepared) deleteIfThere(new File(prepared));
     alertError('Could not add the photo', error);
   }
+}
+
+export function replacePhoto(plantId: string, picked: Picked): void {
+  setPlantPhoto(db, photoFiles, plantId, picked.prepared, picked.focus);
+  recordUsage('plant_changed', { change: 'photo' });
+  if (picked.framed) recordUsage('plant_changed', { change: 'frame' });
 }
 
 export function useStagedPhoto(): { picked: Picked | null; stage: (next: Picked) => void } {
@@ -253,7 +276,7 @@ function FramePhoto({
   );
 }
 
-async function pickPhoto(): Promise<string | null> {
+async function pickPhoto(): Promise<{ prepared: string; source: PhotoSource } | null> {
   const source = await chooseSource();
   if (source === null) return null;
   if (source === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
@@ -265,7 +288,7 @@ async function pickPhoto(): Promise<string | null> {
   if (picked.canceled) return null;
   const { uri } = picked.assets[0];
   try {
-    return await prepare(uri);
+    return { prepared: await prepare(uri), source };
   } finally {
     deleteIfThere(new File(uri));
   }

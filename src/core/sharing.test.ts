@@ -1,16 +1,32 @@
+import catalog from '../../assets/species.json';
+import careGuides from '../../assets/care-guides.json';
 import {
   BATCH_MAX_BYTES,
+  CARE_CHANGES,
+  CARE_TIMINGS,
   CRASH_KINDS,
   ERROR_ALERTS,
+  OUTCOMES,
+  PHOTO_SOURCES,
+  PLANT_CHANGES,
+  PLANT_COUNT_STARTS,
+  SEARCH_OUTCOMES,
+  SEARCH_RESULT_STARTS,
+  SPECIES_NONE,
   batchProblem,
   type Envelope,
   type SharedEvent,
 } from './allowlist';
+import type { CareStatus } from './care';
+import { CARE_EVENT_TYPES } from './careLog';
 import {
   CONSENT_VERSION,
   SHARING_OFF,
+  careTiming,
   createSharing,
   localeOf,
+  plantsBucket,
+  searchResultsBucket,
   type GardenFacts,
   type SharingAnswer,
   type SharingState,
@@ -47,6 +63,7 @@ function sharing(state: Partial<SharingState> = {}) {
     answer: 204,
     offline: false,
     during: undefined as (() => void) | undefined,
+    answered: undefined as Promise<void> | undefined,
     async send(batch: string, signal: AbortSignal) {
       signals.push(signal);
       if (collector.offline) throw new Error('Network request failed');
@@ -54,7 +71,10 @@ function sharing(state: Partial<SharingState> = {}) {
       const during = collector.during;
       collector.during = undefined;
       during?.();
-      return collector.answer;
+      const { answer, answered } = collector;
+      collector.answered = undefined;
+      await answered;
+      return answer;
     },
   };
   const asker = { timesAsked: 0, answer: 'none' as SharingAnswer };
@@ -396,11 +416,11 @@ describe('Active pings', () => {
     await sharer.startSession();
     expect(waiting()).toEqual(PINGS);
 
-    sharer.erase();
+    sharer.erase(0);
     sharer.shareUsage(true);
     await sharer.startSession();
     await sharer.flush();
-    expect(sent()[0].events.map((event) => event.name)).toEqual(PINGS);
+    expect(sent()[1].events.map((event) => event.name)).toEqual(PINGS);
 
     sharer.shareUsage(false);
     sharer.shareUsage(true);
@@ -801,6 +821,83 @@ describe('A session', () => {
   });
 });
 
+describe('A feature event', () => {
+  test('waits with its local day while usage is shared, until Share usage goes off', () => {
+    const { sharer } = sharing(USAGE);
+
+    sharer.recordUsage('plant_changed', { change: 'archive' });
+    expect(sharer.state().queue).toEqual([
+      { name: 'plant_changed', day: '2026-12-05', fields: { change: 'archive' } },
+    ]);
+
+    sharer.shareUsage(false);
+    expect(sharer.state().queue).toEqual([]);
+  });
+
+  test('is not kept while usage is not shared', () => {
+    const { sharer, states } = sharing(SHARED);
+
+    sharer.recordUsage('plant_changed', { change: 'archive' });
+    expect(states).toEqual([]);
+  });
+});
+
+describe('Care timing', () => {
+  const NO_CARE = {
+    water: { state: 'unscheduled' },
+    fertilize: { state: 'unscheduled' },
+    repot: { state: 'unscheduled' },
+  } as const;
+  const due = (daysOverdue: number): CareStatus => ({
+    state: 'due',
+    dueOn: '2026-12-05',
+    daysOverdue,
+  });
+
+  test.each<[CareStatus, string]>([
+    [{ state: 'upcoming', dueOn: '2026-12-09' }, 'early'],
+    [due(0), 'due'],
+    [due(1), 'overdue-1'],
+    [due(2), 'overdue-2-3'],
+    [due(3), 'overdue-2-3'],
+    [due(4), 'overdue-4-7'],
+    [due(7), 'overdue-4-7'],
+    [due(8), 'overdue-8+'],
+    [due(400), 'overdue-8+'],
+    [{ state: 'unscheduled' }, 'unscheduled'],
+    [{ state: 'paused', until: '2027-03-01' }, 'unscheduled'],
+  ])('watering at %j is %s', (water, timing) => {
+    expect(careTiming('water', { ...NO_CARE, water })).toBe(timing);
+  });
+
+  test('is each Care Type’s own', () => {
+    const care = { ...NO_CARE, fertilize: due(5), repot: due(0) };
+    expect(careTiming('water', care)).toBe('unscheduled');
+    expect(careTiming('fertilize', care)).toBe('overdue-4-7');
+    expect(careTiming('repot', care)).toBe('due');
+  });
+
+  test('is watering’s for a Soil check, and none for a Note or a plant out of care', () => {
+    const care = { ...NO_CARE, water: due(2) };
+    expect(careTiming('soilCheck', care)).toBe('overdue-2-3');
+    expect(careTiming('note', care)).toBe('unscheduled');
+    expect(careTiming('note', undefined)).toBe('unscheduled');
+  });
+});
+
+describe('Search results', () => {
+  test.each([
+    [0, '0'],
+    [1, '1'],
+    [2, '2-5'],
+    [5, '2-5'],
+    [6, '6+'],
+    [458, '6+'],
+  ])('%d found is %s', (found, results) => {
+    expect(searchResultsBucket(found)).toBe(results);
+  });
+});
+
 describe('The consent version', () => {
   test('stays as agreed when a switch goes off, and is the current one for a switch turned on', () => {
     const { sharer } = sharing({ usageShared: true, crashReportsShared: true, consentVersion: 0 });
@@ -954,7 +1051,7 @@ describe('See what’s sent', () => {
 
 describe('Erase all data', () => {
   test('turns both switches off, deletes what waits and has the ask come again', async () => {
-    const { sharer, asker, collector, bodies, signals } = sharing();
+    const { sharer, asker, collector, bodies, signals, sent } = sharing();
     asker.answer = 'both';
     await sharer.askOnce();
     await sharer.startSession();
@@ -962,7 +1059,7 @@ describe('Erase all data', () => {
     await sharer.flush();
     sharer.recordError('Could not export', new Error('No space left'), '/(tabs)/settings');
 
-    collector.during = () => sharer.erase();
+    collector.during = () => sharer.erase(0);
     await sharer.flush();
     expect(signals[1].aborted).toBe(true);
     sharer.endSession();
@@ -970,10 +1067,14 @@ describe('Erase all data', () => {
       ...SHARING_OFF,
       installDay: '2026-12-05',
       lastActiveDay: '2026-12-05',
+      lastSent: bodies[2],
     });
 
     await sharer.flush();
-    expect(bodies).toHaveLength(2);
+    expect(sent().map((envelope) => envelope.events.map((event) => event.name))[2]).toEqual([
+      'erase_all',
+    ]);
+    expect(bodies).toHaveLength(3);
 
     await sharer.askOnce();
     expect(asker.timesAsked).toBe(2);
@@ -990,17 +1091,68 @@ describe('Erase all data', () => {
     await sharer.flush();
     expect(names()).toEqual([['install', 'active_day', 'active_week', 'active_month']]);
 
-    sharer.erase();
+    sharer.erase(0);
     await sharer.askOnce();
     await sharer.startSession();
     await sharer.flush();
-    expect(names()).toHaveLength(1);
+    expect(names().slice(1)).toEqual([['erase_all']]);
 
     clock.now = new Date(2026, 11, 6, 8);
     await sharer.startSession();
     await sharer.flush();
-    expect(names()[1]).toEqual(['active_day']);
-    expect(sent()[1].events[0].fields).toMatchObject({ daysSinceInstall: '5' });
+    expect(names()[2]).toEqual(['active_day']);
+    expect(sent()[2].events[0].fields).toMatchObject({ daysSinceInstall: '5' });
+  });
+
+  test('sends how it went as a last batch of its own, which See what’s sent then shows', async () => {
+    const { sharer, bodies, sent } = sharing(USAGE);
+    sharer.recordUsage('plant_changed', { change: 'archive' });
+
+    sharer.erase(8);
+    await sharer.flush();
+    expect(sent().map((envelope) => envelope.events)).toEqual([
+      [{ name: 'erase_all', day: '2026-12-05', fields: { outcome: 'ok', plants: '7-10' } }],
+    ]);
+    expect(sent()[0].consentVersion).toBe(CONSENT_VERSION);
+    expect(sharer.state()).toEqual({ ...SHARING_OFF, lastSent: bodies[0] });
+  });
+
+  test('shows its batch as sent only once the collector has taken it', async () => {
+    const { sharer, collector } = sharing(USAGE);
+    collector.answer = 503;
+
+    sharer.erase(8);
+    await sharer.flush();
+    expect(sharer.state()).toEqual(SHARING_OFF);
+  });
+
+  test('never shows its batch over one sent after it', async () => {
+    const { sharer, collector, bodies } = sharing({ ...USAGE, lastActiveDay: '2026-12-05' });
+    let answerErase = () => {};
+    collector.answered = new Promise((resolve) => (answerErase = resolve));
+    sharer.erase(8);
+
+    sharer.shareUsage(true);
+    sharer.recordUsage('plant_changed', { change: 'edit' });
+    await sharer.flush();
+    expect(sharer.state().lastSent).toBe(bodies[1]);
+
+    answerErase();
+    await sharer.flush();
+    expect(sharer.state().lastSent).toBe(bodies[1]);
+  });
+
+  test('sends nothing while usage is not shared, or when the collector can’t be reached', async () => {
+    const unshared = sharing(SHARED);
+    unshared.sharer.erase(8);
+    await unshared.sharer.flush();
+    expect(unshared.bodies).toEqual([]);
+
+    const offline = sharing(USAGE);
+    offline.collector.offline = true;
+    offline.sharer.erase(8);
+    await offline.sharer.flush();
+    expect(offline.sharer.state()).toEqual(SHARING_OFF);
   });
 });
 
@@ -1356,6 +1508,56 @@ describe('The allowlist contract', () => {
     }
 
     expect(problems).toEqual(Array(installDays.length * 3 * 12).fill(null));
+  });
+
+  test('passes every feature event the app can record', async () => {
+    const { sharer, sent } = sharing(USAGE);
+    let recorded = 0;
+    const record: typeof sharer.recordUsage = (name, fields) => {
+      sharer.recordUsage(name, fields);
+      recorded += 1;
+    };
+    const species = [...catalog.species.map(({ id }) => id), SPECIES_NONE];
+
+    for (const [place, id] of species.entries()) {
+      record('plant_added', { species: id, photo: PHOTO_SOURCES[place % PHOTO_SOURCES.length] });
+      if (place % 100 === 0) await sharer.flush();
+    }
+    for (const change of PLANT_CHANGES) record('plant_changed', { change });
+    for (const type of CARE_EVENT_TYPES) {
+      for (const timing of CARE_TIMINGS) {
+        record('care_logged', { type, timing, backdated: true, from: 'today' });
+        record('care_logged', { type, timing, backdated: false, from: 'plant' });
+      }
+      for (const change of CARE_CHANGES) record('care_changed', { type, change });
+      await sharer.flush();
+    }
+    for (const { id } of careGuides.profiles) record('guide_opened', { profile: id });
+    for (const { id } of careGuides.symptoms) record('symptom_opened', { symptom: id });
+    for (const outcome of SEARCH_OUTCOMES) {
+      for (const resultCount of SEARCH_RESULT_STARTS) {
+        record('species_search', { results: searchResultsBucket(resultCount), outcome });
+      }
+    }
+    await sharer.flush();
+    for (const name of ['export', 'import', 'erase_all'] as const) {
+      for (const outcome of OUTCOMES) {
+        for (const plantCount of PLANT_COUNT_STARTS) {
+          record(name, { outcome, plants: plantsBucket(plantCount) });
+        }
+      }
+    }
+    record('digest_opened', {});
+    while (sharer.state().queue.length > 0) await sharer.flush();
+
+    expect(sent().flatMap((envelope) => envelope.events)).toHaveLength(recorded);
+    expect(sent().map(batchProblem)).toEqual(sent().map(() => null));
+  });
+
+  test('passes the batch an erase sends', async () => {
+    const { sharer, sent } = sharing(USAGE);
+    sharer.erase(1e9);
+    expect(sent().map(batchProblem)).toEqual([null]);
   });
 
   test('passes every crash the app can record', async () => {
