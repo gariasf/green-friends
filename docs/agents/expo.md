@@ -1,6 +1,6 @@
 # Expo / React Native
 
-The phone app's house rules. Read this before changing anything under `app/`, `src/`, `modules/`, `plugins/` or `scripts/`, then the topic doc your change falls under.
+The phone app's house rules. Read this before changing anything under `app/`, `src/`, `modules/` or `scripts/`, then the topic doc your change falls under.
 
 Green Friends is an Expo (CNG) app (ADR-0001):
 
@@ -10,9 +10,8 @@ Green Friends is an Expo (CNG) app (ADR-0001):
 | `src/core` | the domain, in plain TypeScript                                                             |
 | `src/db`   | the Drizzle schema, the migrations and the expo-sqlite handle                               |
 | `src/ui`   | shared components, hooks, and the adapters core takes                                       |
-| `scripts/` | build-time tooling, TypeScript run directly by Node 24 or later (`engines` in package.json) |
+| `scripts/` | build-time tooling, TypeScript run directly by Node 24.3 or later (`engines` in package.json) |
 | `modules/` | our own native code, a local Expo module                                                    |
-| `plugins/` | config plugins                                                                              |
 
 ## Topic docs
 
@@ -50,6 +49,7 @@ Run `npm run check` before declaring any task done. `.github/workflows/checks.ym
 ## Core and the database
 
 - `src/core` never imports React, React Native, Expo, or `src/db/client` (eslint enforces it). Core functions take the `Db` handle as their first argument; tests hand them an in-memory database from `src/test/db.ts`.
+- A file is written with expo-file-system's `writeSync`, never `write`, which is async from SDK 58: the crash state and Import's photos must be on disk before the next line, and an unawaited write type-checks.
 - Every write goes through a `src/core` mutation function. Components never call `db.insert`, `db.update` or `db.delete`.
 - A screen that must react to writes reads again through `useAfterWrites` (`src/ui/useAfterWrites.ts`): expo-sqlite's `addDatabaseChangeListener`, debounced because it fires once per changed row. Drizzle's `useLiveQuery` re-runs on changes to its query's primary table only, and every screen here spans several: Today over `evaluateCare`, the Plant screen, the Garden and the archived view over plants and their photos.
 - What depends on the day as well (Today, the Plant screen, the Daily Digests) uses `useAfterWritesOrForeground` (same file): read or planned again on returning to the foreground and at local midnight, where the day turns.
@@ -97,7 +97,7 @@ A side effect outside the database goes through a small adapter the core functio
 
 ## Failures
 
-- A screen that throws fails inside its own frame. The root Stack's `unstable_screenErrorBoundary` (expo-router, SDK 57) is `ScreenFailure` (`src/ui/EmptyState.tsx`), and every route under it takes it, a tab's screens and the sheets too: what went wrong and Try again, with the sheet's or the modal's own way out still working.
+- A screen that throws fails inside its own frame. The root Stack's `unstable_screenErrorBoundary` (expo-router, SDK 58) is `ScreenFailure` (`src/ui/EmptyState.tsx`), and every route under it takes it, a tab's screens and the sheets too: what went wrong and Try again, with the sheet's or the modal's own way out still working.
 - The root Stack's default `title` is `''`: a screen that fails before it sets its own title would show its route's name.
 - Boot (`migrate`, `seedSpecies`) runs at module scope in `app/_layout.tsx`, where no boundary reaches. `boot()` catches, and the layout shows `ScreenFailure` with a retry in place of the screens.
 - The root layout's own hooks and its Stack sit above every route's boundary, so `app/_layout.tsx` exports `ErrorBoundary`, which expo-router puts around the layout: the same view, in place of the whole app.

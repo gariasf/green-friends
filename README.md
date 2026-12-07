@@ -91,7 +91,7 @@ npm run stats:test      # the archiver's vitest suite
 npm run web:test        # the Web view's vitest suite
 ```
 
-`ios/` is generated (Continuous Native Generation), so native settings go in `app.json` and the config plugins under `plugins/`.
+`ios/` is generated (Continuous Native Generation), so native settings go in `app.json`.
 
 More detail:
 
@@ -104,7 +104,7 @@ More detail:
 
 ## Stack
 
-Expo SDK 57 · React Native · expo-router · expo-sqlite + Drizzle · TypeScript · Cloudflare Workers (relay, collector and site) · Vite + sql.js (Web view)
+Expo SDK 58 · React Native · expo-router · expo-sqlite + Drizzle · TypeScript · Cloudflare Workers (relay, collector and site) · Vite + sql.js (Web view)
 
 ## License
 

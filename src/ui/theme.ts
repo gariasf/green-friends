@@ -74,7 +74,7 @@ export const colors = {
 };
 
 // Plain hex: parts of the navigation library compute with these, which a semantic colour can't.
-export function navigationTheme(scheme: ColorSchemeName): Theme {
+export function navigationTheme(scheme: ColorSchemeName | null): Theme {
   const dark = scheme === 'dark';
   const base = dark ? DarkTheme : DefaultTheme;
   return {

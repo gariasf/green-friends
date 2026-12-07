@@ -1,6 +1,6 @@
 # Expo: native config, dependencies and builds
 
-What sits under the JavaScript: generated native projects, our one native module, config plugins, the icon and splash, and dependency traps. Read it before editing `app.json`, `plugins/`, `modules/` or `package.json`'s dependencies. Store builds are `docs/agents/app-store.md`.
+What sits under the JavaScript: generated native projects, our one native module, config plugins, the icon and splash, and dependency traps. Read it before editing `app.json`, `modules/` or `package.json`'s dependencies. Store builds are `docs/agents/app-store.md`.
 
 ## Generated projects
 
@@ -25,7 +25,6 @@ What sits under the JavaScript: generated native projects, our one native module
 
 ## Config plugins
 
-- **Scene life cycle.** iOS 27 refuses to launch an app built with its SDK unless the app adopts the UIKit scene life cycle (the crash names `UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`). SDK 57's template doesn't, so `plugins/withSceneLifecycle.js` backports SDK 58's wiring: a scene manifest naming Expo's `EXExpoAppSceneDelegate`, and an `AppDelegate` that leaves the window and React Native's start to it. Delete the plugin when upgrading to SDK 58.
 - **Notifications.** expo-notifications' config plugin runs on every prebuild without an `app.json` entry (one of Expo's automatic plugins) and adds an `aps-environment` entitlement, so the signing team needs the Push Notifications capability, which automatic signing adds. The app schedules local notifications only and never registers for push.
 - **Fonts.** expo-font's plugin embeds a static face per weight (`docs/agents/expo-ui.md`, Type).
 

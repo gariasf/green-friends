@@ -64,7 +64,7 @@ const collector: Collector = {
   async send(batch, signal) {
     if (!batchFolder.exists) batchFolder.create();
     const file = new File(batchFolder, `batch-${Date.now()}.json`);
-    file.write(batch);
+    file.writeSync(batch);
     try {
       const { status } = await file.upload(BATCH_URL, {
         httpMethod: 'POST',
@@ -119,7 +119,7 @@ export const sharing = createSharing({
   sender,
   state: storedState(),
   onState(state) {
-    stateFile.write(JSON.stringify(state));
+    stateFile.writeSync(JSON.stringify(state));
     listeners.forEach((listener) => listener());
   },
 });

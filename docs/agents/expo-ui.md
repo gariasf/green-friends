@@ -4,7 +4,7 @@ How the phone's screens are built: navigation, sheets, forms, colours, type, ico
 
 ## Navigation (spec #22)
 
-- `app/(tabs)/_layout.tsx` is iOS's tab bar (`NativeTabs` from `expo-router/unstable-native-tabs`, SDK 57) over Today, Garden and Settings, each tab a Stack of its own under a large title.
+- `app/(tabs)/_layout.tsx` is iOS's tab bar (`NativeTabs` from `expo-router/native-tabs`, SDK 58) over Today, Garden and Settings, each tab a Stack of its own under a large title.
 - Everything else (a Plant screen, its sheets, Edit plant, Archived, New plant) lives in the root Stack above the tabs. Its back buttons are chevrons only (`headerBackButtonDisplayMode: 'minimal'`); otherwise a screen over the tabs is labelled "(tabs)".
 - See what's sent is the one screen pushed inside a tab's own Stack, Settings': the tab bar stays, and its back button reads Settings.
 - A tab's screen is a ScrollView first of all, with `contentInsetAdjustmentBehavior="automatic"`, so the large title collapses as it scrolls and a tap on the tab scrolls back up. NativeTabs' scroll-to-top doesn't work with FlatList.
@@ -32,11 +32,11 @@ How the phone's screens are built: navigation, sheets, forms, colours, type, ico
 
 - Every text input is a `Field` (`src/ui/Form.tsx`): its label above it (for a search field, the heading over it), never a placeholder in its place; its unit a `suffix`; a Done bar on number pads.
 - New plant's Add sits in its header, greyed until the plant can be added, and the form's first line says why. Edit plant is a modal like it, its Save greyed until something changes (spec #92).
-- A modal form's Cancel and confirm are iOS's own bar buttons (`unstable_headerLeftItems`, `unstable_headerRightItems`, experimental in SDK 57), so they take iOS 26's glass and padding: Cancel plain in ink (`MODAL_FORM`, `app/_layout.tsx`), the confirm prominent in `colors.confirm` (`confirmItem`, `src/ui/Form.tsx`).
+- A modal form's Cancel and confirm are iOS's own bar buttons (`unstable_headerLeftItems`, `unstable_headerRightItems`, experimental in SDK 58), so they take iOS 26's glass and padding: Cancel plain in ink (`MODAL_FORM`, `app/_layout.tsx`), the confirm prominent in `colors.confirm` (`confirmItem`, `src/ui/Form.tsx`).
 - A plant's care schedule is edited through `useCareSchedule` (`src/ui/CareSchedule.tsx`), which Edit plant and New plant share.
 - They share their Species pickers too (`SpeciesSearch`, `src/ui/SpeciesPicker.tsx`). The search ranks in core (`searchSpecies`, `src/core/species.ts`) and, where no Species' own name matches, falls back to the names in Identify's name index (`otherNames`: former scientific names and second common names, so "Sansevieria" finds the snake plant, #98).
 - Numbers are checked in the form, in its own words, before the core, whose messages are written for developers: `wholeNumber`, `potSizeProblem` and `scheduleProblem` in `src/ui/formInput.ts`.
-- A form with changes asks before it goes (#90): `useConfirmDiscard` (`src/ui/Form.tsx`) over `usePreventRemove`, imported from `expo-router/react-navigation` in SDK 57. It also holds back a sheet's or a modal's swipe (react-native-screens' `preventNativeDismiss`) and a pushed screen's back swipe. It returns `leave`, which a form calls once its work is saved; a plain `router.back()` after a save would be asked about too.
+- A form with changes asks before it goes (#90): `useConfirmDiscard` (`src/ui/Form.tsx`) over `usePreventRemove`, imported from `expo-router/react-navigation` in SDK 58. While it prevents, expo-router refuses every removal, the blocked action dispatched again included, so Discard goes on through the callback's `repeat()` and `leave` calls the hook's `disablePrevention()` first. It also holds back a sheet's or a modal's swipe (react-native-screens' `preventNativeDismiss`) and a pushed screen's back swipe. It returns `leave`, which a form calls once its work is saved; a plain `router.back()` after a save would be asked about too.
 
 ### When it happened
 
@@ -44,7 +44,7 @@ How the phone's screens are built: navigation, sheets, forms, colours, type, ico
 - The picker waits behind a chip because it writes the date in the device region's format ("28 Sep 2026"), which SwiftUI's `locale` environment doesn't change.
 - Earlier… picks two days ago, the first day neither chip covers, so the lit chip, the picker and the saved day always agree (#90). The picker shows whenever the day is neither chip's.
 
-### `@expo/ui` gotchas (SDK 57)
+### `@expo/ui` gotchas (SDK 58)
 
 - A `Host` inside a `flexWrap` row loses its place, so it sits beside whatever may wrap, never within it.
 - The community `datetime-picker` drop-in only matches its content vertically and collapses in a row. Use `Host matchContents` around the SwiftUI view.
@@ -149,7 +149,7 @@ A screen or list with nothing to show shows `EmptyState` (`src/ui/EmptyState.tsx
 
 ## Dynamic Type
 
-- React Native (0.86, Fabric) never measures text again when the text size changes under a running app, so views keep the old size's heights (Today's cards stood tall with small text). The root Stack in `app/_layout.tsx` is keyed by `useWindowDimensions().fontScale`, so every screen is drawn anew; expo-router keeps the navigation state, so the open screen stays open.
+- React Native (0.88, Fabric) never measures text again when the text size changes under a running app, so views keep the old size's heights (Today's cards stood tall with small text). The root Stack in `app/_layout.tsx` is keyed by `useWindowDimensions().fontScale`, so every screen is drawn anew; expo-router keeps the navigation state, so the open screen stays open.
 - Check it by launching at an accessibility size and switching to the default with `simctl ui content_size` while the app runs.
 - React Native scales every text size by body text's multiplier (3.57 at the largest size), past iOS's own Title 2 (22 to 56 pt). A sheet's title and an `EmptyState` title take `maxFontSizeMultiplier={TITLE2_MAX_SCALE}` (theme.ts).
 - Rows that break words at accessibility sizes stack (`accessibilitySize`), as the date picker's row and the Care Event sheet's title do.

@@ -94,7 +94,7 @@ function shareSheet(presenting: () => void): ShareSheet {
       if (folder.exists) folder.delete();
       folder.create();
       const zip = new File(folder, name);
-      zip.write(bytes);
+      zip.writeSync(bytes);
       presenting();
       await shareAsync(zip.uri);
     },

@@ -93,7 +93,7 @@ const relay: SyncRelay = {
   // ponytail: an app ended mid-upload leaves its file in Caches, which iOS purges in time.
   async put(gardenId, writeToken, snapshot) {
     const file = new File(Paths.cache, `snapshot-${Date.now()}.bin`);
-    file.write(snapshot);
+    file.writeSync(snapshot);
     try {
       const { status } = await file.upload(`${RELAY_URL}/gardens/${gardenId}`, {
         httpMethod: 'PUT',
@@ -139,7 +139,7 @@ export const sync = createSync({
   appVersion: Constants.expoConfig?.version ?? 'unknown',
   status: storedStatus(),
   onStatus(status) {
-    statusFile.write(JSON.stringify(status));
+    statusFile.writeSync(JSON.stringify(status));
     listeners.forEach((listener) => listener());
   },
 });

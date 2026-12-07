@@ -1,4 +1,4 @@
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { NativeTabs } from 'expo-router/native-tabs';
 
 import { syncNeedsOwner } from '@/src/core/sync';
 import { colors, font } from '@/src/ui/theme';
