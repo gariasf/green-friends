@@ -48,14 +48,14 @@ const SHARED: Partial<SharingState> = { crashReportsShared: true, consentVersion
 const USAGE: Partial<SharingState> = { usageShared: true, consentVersion: CONSENT_VERSION };
 
 const EMPTY_GARDEN: GardenFacts = {
-  empty: true,
+  installDay: '2026-12-05',
   plantCount: 0,
   digestOn: false,
   growingStartMonth: 3,
   growingEndMonth: 10,
 };
 
-function sharing(state: Partial<SharingState> = {}) {
+function sharing(state: Partial<SharingState> = {}, facts: Partial<GardenFacts> = {}) {
   const bodies: string[] = [];
   const signals: AbortSignal[] = [];
   const states: SharingState[] = [];
@@ -79,7 +79,7 @@ function sharing(state: Partial<SharingState> = {}) {
   };
   const asker = { timesAsked: 0, answer: 'none' as SharingAnswer };
   const clock = { now: NOW };
-  const garden = { ...EMPTY_GARDEN, unreadable: false, unanswered: false };
+  const garden = { ...EMPTY_GARDEN, ...facts, unreadable: false, unanswered: false };
   const sharer = createSharing({
     collector,
     async ask() {
@@ -361,14 +361,26 @@ describe('Active pings', () => {
     ]);
   });
 
-  test('are not recorded while usage is not shared, though the install day is kept', async () => {
+  test('are not recorded while usage is not shared', async () => {
     const { sharer, bodies } = sharing(SHARED);
 
     await sharer.startSession();
     await sharer.flush();
 
-    expect(sharer.state()).toEqual({ ...SHARING_OFF, ...SHARED, installDay: '2026-12-05' });
+    expect(sharer.state()).toEqual({ ...SHARING_OFF, ...SHARED });
     expect(bodies).toEqual([]);
+  });
+
+  test('write nothing to the state while both switches are off', async () => {
+    const { sharer, states } = sharing();
+
+    await sharer.startSession();
+    sharer.viewScreen('/(tabs)/(today)');
+    sharer.endSession();
+    sharer.erase(0);
+    await sharer.flush();
+
+    expect(states).toEqual([]);
   });
 
   test('wait for the next use when the Garden cannot be read', async () => {
@@ -402,7 +414,7 @@ describe('Active pings', () => {
   });
 
   test('are made again where they were deleted before they went', async () => {
-    const { sharer, sent } = sharing({ installDay: '2026-12-05' });
+    const { sharer, sent } = sharing({}, { installDay: '2026-12-05' });
     const PINGS = ['install', 'active_day', 'active_week', 'active_month'];
     const waiting = () => sharer.state().queue.map((event) => event.name);
 
@@ -429,7 +441,7 @@ describe('Active pings', () => {
   });
 
   test('are made again at the next use where the collector refused them', async () => {
-    const { sharer, collector, sent, useAt } = sharing({ ...USAGE, installDay: '2026-12-01' });
+    const { sharer, collector, sent, useAt } = sharing(USAGE, { installDay: '2026-12-01' });
     const PINGS = ['install', 'active_day', 'active_week', 'active_month'];
 
     collector.answer = 400;
@@ -447,7 +459,7 @@ describe('Active pings', () => {
   });
 
   test('go once a day while nothing can be sent, and all together after', async () => {
-    const { collector, sent, useAt } = sharing({ ...USAGE, installDay: '2026-12-01' });
+    const { collector, sent, useAt } = sharing(USAGE, { installDay: '2026-12-01' });
 
     collector.offline = true;
     await useAt(2026, 11, 5, 8);
@@ -511,7 +523,7 @@ describe('Active pings', () => {
   });
 
   test('go once for a day lived twice, flying west across the date line', async () => {
-    const { sent, useAt } = sharing({ ...USAGE, installDay: '2026-12-01' });
+    const { sent, useAt } = sharing(USAGE, { installDay: '2026-12-01' });
     const pinged = () =>
       sent().flatMap((envelope) =>
         envelope.events.flatMap((event) =>
@@ -552,19 +564,17 @@ describe('Days since install', () => {
     ['2025-12-04', '366+'],
     ['2019-03-01', '366+'],
     ['2026-12-09', '0'],
-    ['pre', 'pre'],
   ])('installed on %j, read %j on 2026-12-05', async (installDay, daysSinceInstall) => {
-    const { sharer, sent } = sharing({ ...USAGE, installDay });
+    const { sharer, sent } = sharing(USAGE, { installDay });
 
     await sharer.startSession();
     await sharer.flush();
 
     expect(activeDays(sent())).toEqual([expect.objectContaining({ daysSinceInstall })]);
-    expect(sharer.state().installDay).toBe(installDay);
   });
 
   test('count calendar days, whatever hour the clocks changed in between', async () => {
-    const { sharer, clock, sent } = sharing({ ...USAGE, installDay: '2026-09-26' });
+    const { sharer, clock, sent } = sharing(USAGE, { installDay: '2026-09-26' });
 
     clock.now = new Date(2026, 8, 28, 0, 30);
     await sharer.startSession();
@@ -573,7 +583,7 @@ describe('Days since install', () => {
     expect(activeDays(sent())).toEqual([expect.objectContaining({ daysSinceInstall: '2' })]);
   });
 
-  test('count from the first day the app ran, however later usage came to be shared', async () => {
+  test('count from the day the Garden was made, however later usage came to be shared', async () => {
     const { sharer, clock, garden, sent } = sharing();
     await sharer.startSession();
     await sharer.flush();
@@ -596,9 +606,20 @@ describe('Days since install', () => {
     expect(JSON.stringify(sent())).not.toContain('2026-12-05');
   });
 
-  test('read "pre" where the Garden was not empty before any install day was kept, and send no install', async () => {
-    const { sharer, clock, garden, sent } = sharing(USAGE);
-    garden.empty = false;
+  test('drop the install day an earlier build kept', async () => {
+    const { sharer, states } = sharing({
+      ...USAGE,
+      installDay: '2026-09-26',
+    } as Partial<SharingState>);
+
+    expect(sharer.state()).toEqual({ ...SHARING_OFF, ...USAGE });
+    expect(sharer.state()).not.toHaveProperty('installDay');
+    expect(states).toEqual([sharer.state()]);
+    expect(states[0]).not.toHaveProperty('installDay');
+  });
+
+  test('read "pre" where the day the Garden was made cannot be read, and send no install', async () => {
+    const { sharer, clock, sent } = sharing(USAGE, { installDay: null });
 
     await sharer.startSession();
     await sharer.flush();
@@ -606,7 +627,6 @@ describe('Days since install', () => {
     await sharer.startSession();
     await sharer.flush();
 
-    expect(sharer.state().installDay).toBe('pre');
     expect(sent().map((envelope) => envelope.events.map((event) => event.name))).toEqual([
       ['active_day', 'active_week', 'active_month'],
       ['active_day'],
@@ -637,7 +657,7 @@ describe('The plants an active day carries', () => {
   ])(
     '%j plants read %j, with the Daily Digest and the Season months as they are',
     async (plantCount, bucket) => {
-      const { sharer, garden, sent } = sharing({ ...USAGE, installDay: '2026-12-01' });
+      const { sharer, garden, sent } = sharing(USAGE, { installDay: '2026-12-01' });
       Object.assign(garden, {
         plantCount,
         digestOn: true,
@@ -666,7 +686,6 @@ describe('The plants an active day carries', () => {
 describe('A session', () => {
   const PINGED: Partial<SharingState> = {
     ...USAGE,
-    installDay: '2026-12-01',
     lastActiveDay: '2026-12-05',
   };
   const sessions = (events: SharedEvent[]) =>
@@ -744,7 +763,7 @@ describe('A session', () => {
   });
 
   test('is not recorded while usage is not shared, nor are the screens seen until then', async () => {
-    const { sharer, clock, asker } = sharing({ installDay: '2026-12-01' });
+    const { sharer, clock, asker } = sharing({}, { installDay: '2026-12-01' });
     asker.answer = 'both';
 
     sharer.viewScreen('/(tabs)/garden');
@@ -771,7 +790,7 @@ describe('A session', () => {
   });
 
   test('is dropped, with the Usage data that waits, when usage stops being shared', async () => {
-    const { sharer, sent } = sharing({ ...SHARED, ...USAGE, installDay: '2026-12-01' });
+    const { sharer, sent } = sharing({ ...SHARED, ...USAGE }, { installDay: '2026-12-01' });
     await sharer.startSession();
     await sharer.flush();
     sharer.endSession();
@@ -1065,7 +1084,6 @@ describe('Erase all data', () => {
     sharer.endSession();
     expect(sharer.state()).toEqual({
       ...SHARING_OFF,
-      installDay: '2026-12-05',
       lastActiveDay: '2026-12-05',
       lastSent: bodies[2],
     });
@@ -1083,7 +1101,7 @@ describe('Erase all data', () => {
   });
 
   test('leaves the install as it was: no second install, no second ping that day', async () => {
-    const { sharer, asker, clock, sent } = sharing({ installDay: '2026-12-01' });
+    const { sharer, asker, clock, sent } = sharing({}, { installDay: '2026-12-01' });
     const names = () => sent().map((envelope) => envelope.events.map((event) => event.name));
     asker.answer = 'both';
     await sharer.askOnce();
@@ -1331,7 +1349,7 @@ describe('A crash', () => {
   });
 
   test('carries the Usage data events before it too, but none from before crash reports were shared', async () => {
-    const { sharer } = sharing({ ...USAGE, installDay: '2026-12-01' });
+    const { sharer } = sharing(USAGE, { installDay: '2026-12-01' });
     const crashes = () =>
       sharer.state().queue.flatMap((event) => (event.name === 'crash' ? [event.fields] : []));
     await sharer.startSession();
@@ -1346,7 +1364,7 @@ describe('A crash', () => {
   });
 
   test('carries no Usage data event from before usage stopped being shared', async () => {
-    const { sharer } = sharing({ ...SHARED, ...USAGE, installDay: '2026-12-01' });
+    const { sharer } = sharing({ ...SHARED, ...USAGE }, { installDay: '2026-12-01' });
     await sharer.startSession();
     sharer.recordError('Could not import', new Error('damaged'), '/(tabs)/settings');
     sharer.endSession();
@@ -1480,14 +1498,13 @@ describe('The allowlist contract', () => {
   });
 
   test('passes every Usage data event the app can record', async () => {
-    const installDays = [null, '2019-03-01', '2026-12-05', '2027-06-01', 'pre'];
+    const installDays = [null, '2019-03-01', '2026-12-05', '2027-06-01'];
     const problems: (string | null)[] = [];
     for (const installDay of installDays) {
       for (const plantCount of [0, 1, 1e9]) {
         for (let month = 1; month <= 12; month += 1) {
-          const { sharer, clock, garden, sent } = sharing({ ...USAGE, installDay });
+          const { sharer, clock, garden, sent } = sharing(USAGE, { installDay });
           Object.assign(garden, {
-            empty: plantCount === 0,
             plantCount,
             digestOn: month % 2 === 0,
             growingStartMonth: month,

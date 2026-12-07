@@ -83,7 +83,6 @@ export type SharingState = {
   usageShared: boolean;
   crashReportsShared: boolean;
   consentVersion: number;
-  installDay: string | null;
   lastActiveDay: string | null;
   queue: SharedEvent[];
   batchId: string | null;
@@ -95,7 +94,6 @@ export const SHARING_OFF: SharingState = {
   usageShared: false,
   crashReportsShared: false,
   consentVersion: 0,
-  installDay: null,
   lastActiveDay: null,
   queue: [],
   batchId: null,
@@ -105,7 +103,7 @@ export const SHARING_OFF: SharingState = {
 export type Collector = { send(batch: string, signal: AbortSignal): Promise<number> };
 
 export type GardenFacts = {
-  empty: boolean;
+  installDay: string | null;
   plantCount: number;
   digestOn: boolean;
   growingStartMonth: number;
@@ -231,7 +229,10 @@ export function createSharing({
   onState: (state: SharingState) => void;
   now?: () => Date;
 }): Sharing {
-  let state = initial;
+  const { installDay: earlierBuildInstallDay, ...stateWithoutInstallDay } =
+    initial as SharingState & { installDay?: string };
+  let state: SharingState = stateWithoutInstallDay;
+  if (earlierBuildInstallDay !== undefined) onState(state);
   let sending: Promise<void> | null = null;
   let upload: AbortController | null = null;
   let asking = false;
@@ -241,7 +242,9 @@ export function createSharing({
   let session: { startedAt: Date; views: Map<string, number> } | null = null;
 
   const set = (patch: Partial<SharingState>) => {
-    state = { ...state, ...patch };
+    const next = { ...state, ...patch };
+    if (JSON.stringify(next) === JSON.stringify(state)) return;
+    state = next;
     onState(state);
   };
 
@@ -311,11 +314,10 @@ export function createSharing({
       const lastPinged = lastActiveDayIn(state.queue) ?? state.lastActiveDay;
       return state.usageShared && (lastPinged === null || today > lastPinged);
     };
-    if (state.installDay !== null && !owed()) return;
-    const facts = await garden();
-    const installDay = state.installDay ?? (facts.empty ? today : PRE_INSTALL);
-    if (state.installDay === null) set({ installDay });
     if (!owed()) return;
+    const facts = await garden();
+    if (!owed()) return;
+    const { installDay } = facts;
     const lastPinged = lastActiveDayIn(state.queue) ?? state.lastActiveDay;
     const first = lastPinged === null;
     const fieldless = (name: FieldlessEvent['name']): FieldlessEvent => ({
@@ -324,13 +326,13 @@ export function createSharing({
       fields: {},
     });
     record([
-      ...(first && installDay !== PRE_INSTALL ? [fieldless('install')] : []),
+      ...(first && installDay !== null ? [fieldless('install')] : []),
       {
         name: 'active_day',
         day: today,
         fields: {
           daysSinceInstall:
-            installDay === PRE_INSTALL
+            installDay === null
               ? PRE_INSTALL
               : bucket(
                   DAYS_SINCE_INSTALL,
@@ -413,7 +415,7 @@ export function createSharing({
       upload?.abort();
       lastEventNames = [];
       session = null;
-      set({ ...SHARING_OFF, installDay: state.installDay, lastActiveDay: state.lastActiveDay });
+      set({ ...SHARING_OFF, lastActiveDay: state.lastActiveDay });
       if (erasedBatch === null) return;
       // Past the queue: with the switches off, nothing recorded would be kept or sent.
       void collector.send(erasedBatch, new AbortController().signal).then(

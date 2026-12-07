@@ -10,7 +10,7 @@ The phone goes online for three things only. Sync and Identify need a build that
 
 ## Sharing (ADR-0013, spec #113)
 
-Nothing is recorded to be sent, and nothing is sent, until the user says yes: two switches, Share usage and Share crash reports, both off until the ask is answered or one is turned on under Help improve Green Friends in Settings. The one thing kept before that is the install day, which never leaves the phone. Share usage records which days, weeks and months the app was used, each session's screens, and what was done in them (Feature events, below). The token plays no part, but for the envelope's `channel`: `owner` with it, `store` without.
+Nothing is recorded to be sent, and nothing is sent, until the user says yes: two switches, Share usage and Share crash reports, both off until the ask is answered or one is turned on under Help improve Green Friends in Settings. Nothing is kept on the phone before that either: `sharing.json` is first written by an answer or a switch. Share usage records which days, weeks and months the app was used, each session's screens, and what was done in them (Feature events, below). The token plays no part, but for the envelope's `channel`: `owner` with it, `store` without.
 
 ### Who does what
 
@@ -30,7 +30,7 @@ Nothing is recorded to be sent, and nothing is sent, until the user says yes: tw
 - **Its answers** set both switches: Share both, Only crash reports, and Don't share, the alert's cancel button. A switch turned on by hand earlier follows the answer.
 - **Its words** are `ASK`, beside `CONSENT_VERSION`. A change to the words takes a new version.
 - **The consent version** an envelope carries is the one the user agreed under: the current one when a switch is turned on or the ask is answered with something shared. A switch turned off leaves it.
-- **Erase all data** calls `sharing.erase(plantCount)`: both switches off, nothing waiting, no session, and the ask comes again. The install day and the last active day stay, so a ping that went isn't sent again. While usage was shared it sends one last batch, its own `erase_all` (Feature events).
+- **Erase all data** calls `sharing.erase(plantCount)`: both switches off, nothing waiting, no session, and the ask comes again. The last active day stays, so a ping that went isn't sent again. Where nothing was ever shared it writes nothing. While usage was shared it sends one last batch, its own `erase_all` (Feature events).
 - The alert is native, so checking it on the simulator takes real taps (an XCUITest runner).
 
 ### Usage data
@@ -45,15 +45,17 @@ Recorded only while Share usage is on, by `createSharing`. The pings and the ses
 - **Once per period** rests on the last day pinged: the newest `active_day` still waiting, or else the mark `lastActiveDay`, the last one the collector took. A ping goes only for a later day, so a day lived twice (flying west) or a clock set back pings nothing new.
 - **A ping that never went is made again** at the next use, `install` included: one deleted while it waited (the switch off, Erase all data) or one the collector refused. The mark moves only on a 2xx.
 - **One known limit** (the `ponytail:` note in `ping`): a clock set ahead and back pings nothing until that day comes.
-- **The install day** (`installDay`) is kept the first time the app runs with this code, whether or not anything is shared, and is never sent: only `daysSinceInstall`, as a bucket.
-  - A Garden that isn't empty at that moment (`isGardenEmpty`, so Archived plants count) was installed before 1.1: its install day is `pre`, its days since install read `pre`, and it sends no `install`.
-  - An empty Garden counts from that day, a 1.0 install that never kept a plant included.
+- **The install day** is the local day the Garden's database file was made, which `garden` reads with each ping (`GardenFacts.installDay`, from expo-file-system's `File.info().creationTime`). It's never kept and never sent: only `daysSinceInstall`, as a bucket.
+  - The file is made the first time the app runs. Erase all data, an Import and Restore from sync change its rows, never the file, and an app update keeps it, so a 1.0 install reports its real days since install.
+  - An iPhone restored from iCloud or a computer, or moved to a new one, may make the file anew (untried on a real phone): that phone then counts from the day it was restored.
+  - A phone whose date can't be read sends `pre` and no `install`.
+  - An `installDay` an earlier build kept in `sharing.json` is dropped as the state is read, and the file is written again without it.
 - **The buckets** are the allowlist's labels (`DAYS_SINCE_INSTALL`, `PLANT_COUNTS`, `SESSION_DURATIONS`), each with its `*_STARTS` beside it, place for place. Days since install are each day to 30, then `31-60`, `61-90`, `91-180`, `181-365`, `366+`.
 - **A session** runs from the app coming forward to its leaving, and is dated by the day it began. It holds each screen's views as `route=count` (the route's pattern, as a Crash report's screen; 30 screens and 999 views each at most), the screen it opened on included, and how long it lasted as a bucket.
   - Nothing is counted while Share usage is off: a session begun by the switch starts at the switch, with no screen from before.
   - Share usage off, or Erase all data, drops the session with what waits.
   - A session the app ends in the foreground (a crash, a kill) is never recorded.
-- **`garden` reads the database and the notification permission**, so a ping waits for it, and a read that fails (a failed boot) leaves the ping for the next use. A send never waits for a ping.
+- **`garden` reads the database, its file's creation date and the notification permission**, so a ping waits for it, and a read that fails (a failed boot) leaves the ping for the next use. A send never waits for a ping.
 
 ### Feature events
 
@@ -119,7 +121,7 @@ One `recordUsage(name, fields)` call (`src/ui/useSharing.ts`) after the action h
 
 ### What the phone keeps
 
-- Both switches, whether the ask was answered, the consent version, the install day, the last day whose ping went, the queue with its batch id and the last batch sent are `Documents/sharing.json`: never in an Export, and gone with the app, so a reinstall starts with sharing off and the ask to come.
+- Both switches, whether the ask was answered, the consent version, the last day whose ping went, the queue with its batch id and the last batch sent are `Documents/sharing.json`: never in an Export, and gone with the app, so a reinstall starts with sharing off and the ask to come. The file doesn't exist until the ask is answered or a switch is turned on, and `createSharing` writes it only when the state changes.
 - Turning a switch off deletes the events it had queued, and cancels a batch on its way if it held any (the `AbortSignal` the adapter gets). An `error` and a `crash` are Share crash reports' (`CRASH_REPORT_EVENTS`); any other event is Share usage's. Share crash reports off also forgets the event names in memory. The last batch sent stays until Erase all data.
 - A batch goes from a file in `Caches/sharing/`, which is emptied at launch. A background upload can outlive the app that started it, and this JS runtime can't cancel one an earlier run left waiting; taking its file away is the best it can do, untested against an upload that waits for a connection.
 
