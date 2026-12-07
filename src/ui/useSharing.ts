@@ -8,7 +8,8 @@ import { Alert, AppState, Platform, Settings } from 'react-native';
 import type { CrashKind, ErrorAlert, FeatureFields } from '@/src/core/allowlist';
 import type { PlantCare } from '@/src/core/care';
 import type { CareEventType } from '@/src/core/careLog';
-import { isGardenEmpty, listPlants } from '@/src/core/plants';
+import { localDay } from '@/src/core/dates';
+import { listPlants } from '@/src/core/plants';
 import { getSettings } from '@/src/core/settings';
 import {
   ASK,
@@ -24,7 +25,7 @@ import {
   type Sender,
   type SharingState,
 } from '@/src/core/sharing';
-import { db } from '@/src/db/client';
+import { databaseFile, db } from '@/src/db/client';
 import { HAS_APP_TOKEN } from '@/src/ui/appToken';
 import { DIGEST_ID_PREFIX } from '@/src/ui/useDigests';
 
@@ -88,11 +89,20 @@ const ask: Ask = () =>
     ]),
   );
 
+function databaseDay(): string | null {
+  try {
+    const { creationTime } = databaseFile.info();
+    return creationTime ? localDay(new Date(creationTime)) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function garden(): Promise<GardenFacts> {
   const { growingStartMonth, growingEndMonth } = getSettings(db);
   const { granted } = await Notifications.getPermissionsAsync();
   return {
-    empty: isGardenEmpty(db),
+    installDay: databaseDay(),
     plantCount: listPlants(db).length,
     digestOn: granted,
     growingStartMonth,
