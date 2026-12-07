@@ -62,6 +62,7 @@ The owner's own builds also carry an app token, which turns on three features th
 | `scripts/species/` | Builds the catalog from `curated.json`, Wikidata and GBIF |
 | `relay/` | The Cloudflare Worker behind Sync and Identify |
 | `collector/` | The Cloudflare Worker that takes opt-in Crash reports |
+| `ops/stats/` | The owner's Umbrel stack that archives the collector's data |
 | `web/` | The landing page at `/`, the Web view at `/app/`, and the privacy and support pages |
 | `docs/adr/` | Architecture decision records |
 
@@ -86,6 +87,7 @@ npm run db:generate     # regenerate drizzle/ after editing src/db/schema.ts
 npm run species:build   # rebuild assets/species*.json from scripts/species/curated.json
 npm run relay:test      # the relay's vitest suite
 npm run collector:test  # the collector's vitest suite
+npm run stats:test      # the archiver's vitest suite
 npm run web:test        # the Web view's vitest suite
 ```
 
@@ -97,6 +99,7 @@ More detail:
 - [docs/agents/web.md](docs/agents/web.md): the landing page and Web view
 - [docs/agents/relay.md](docs/agents/relay.md): the relay Worker
 - [docs/agents/collector.md](docs/agents/collector.md): the collector Worker
+- [docs/agents/stats.md](docs/agents/stats.md): the archive on the Umbrel
 - [docs/agents/app-store.md](docs/agents/app-store.md): store builds and releases
 
 ## Stack

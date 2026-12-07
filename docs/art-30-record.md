@@ -26,4 +26,4 @@ Last reviewed 7 December 2026.
 
 1. Support email: people who write to greenfriends@gariasf.com send their address and message. Should it get a row here and a line in `/privacy`, with a retention period? Owner.
 2. The first-sighting email lands in the mailbox behind greenfriends@gariasf.com, whose provider is a recipient too. Name it here and in `/privacy`, and set how long those emails are kept? Owner.
-3. Raw-event deletion at 25 months starts with the Umbrel archive (#122); until then the data sits only in Analytics Engine, which keeps 3 months. Owner, at #122.
+3. Raw-event deletion at 25 months is built (#122, `docs/agents/stats.md`) and starts once the stack runs on the Umbrel; until then the data sits only in Analytics Engine, which keeps 3 months. Owner, at the stack's first deploy.

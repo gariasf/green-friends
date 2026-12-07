@@ -22,10 +22,12 @@ jobs:
             web/package-lock.json
             relay/package-lock.json
             collector/package-lock.json
+            ops/stats/archiver/package-lock.json
       - run: npm ci
       - run: npm ci --prefix web
       - run: npm ci --prefix relay
       - run: npm ci --prefix collector
+      - run: npm ci --prefix ops/stats/archiver
       # Typed routes are git-ignored; typecheck fails without them.
       - run: npx expo customize tsconfig.json
       - run: npm run check

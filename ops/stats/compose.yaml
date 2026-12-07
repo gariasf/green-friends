@@ -1,0 +1,34 @@
+name: green-friends-stats
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stats
+      POSTGRES_DB: stats
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'stats']
+      interval: 10s
+
+  archiver:
+    build:
+      context: ../..
+      dockerfile: ops/stats/archiver/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: stats
+      PGDATABASE: stats
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:?}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?}
+
+volumes:
+  postgres:

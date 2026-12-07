@@ -1,0 +1,22 @@
+{
+  "name": "green-friends-stats-archiver",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "metro-symbolicate": "0.84.5",
+    "pg": "^8.23.1",
+    "source-map": "^0.5.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
+    "typescript": "~6.0.3",
+    "vitest": "~4.1.0"
+  }
+}

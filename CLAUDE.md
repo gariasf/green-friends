@@ -26,6 +26,10 @@ Sync's Cloudflare Worker in `relay/`: routes, commands, deploys and never commit
 
 The Worker in `collector/` that takes the phone's Usage data and Crash reports: its route, the allowlist it shares with the app, commands, deploys, and no logs or IP. See `docs/agents/collector.md`.
 
+### Stats
+
+The stack in `ops/stats/` on the owner's Umbrel: Postgres and the archiver, which pulls the collector's data every hour, reads crash frames with the build's source map, and keeps raw rows 25 months; its tables, Portainer deploy and secrets. See `docs/agents/stats.md`.
+
 ### Web view
 
 Sync's read-only Web view at `/app/` and the public landing page at `/`, both in `web/`: how the Web view runs `src/core` over sql.js, the landing page's words and search setup, commands, deploys. See `docs/agents/web.md`.
