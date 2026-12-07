@@ -32,4 +32,4 @@ Sync's read-only Web view at `/app/` and the public landing page at `/`, both in
 
 ### App Store
 
-Store builds and releases: the archive that carries no app token (ADR-0012), its token check, upload, and the listing's choices. See `docs/agents/app-store.md`.
+Store builds and releases: the archive that carries no app token (ADR-0012), its token check, its source map and reading a Crash report with it, upload, and the listing's choices. See `docs/agents/app-store.md`.

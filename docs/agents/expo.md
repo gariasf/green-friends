@@ -40,6 +40,7 @@ npx expo customize tsconfig.json   # regenerate the git-ignored typed routes: a 
 npm run db:generate                # drizzle-kit: regenerate drizzle/ after editing src/db/schema.ts
 npm run species:build              # regenerate assets/species.json and assets/species-index.json from scripts/species/curated.json (queries Wikidata and GBIF)
 npm run species:coverage           # Open Plantbook coverage spot-check; reads OPENPLANTBOOK_CLIENT_ID / _SECRET from .env.local (git-ignored)
+npm run symbolicate -- <map>       # Crash report frames on stdin → file:line:function (docs/agents/app-store.md)
 npm run ios                        # local dev build on the simulator (npx expo run:ios)
 npx expo-doctor                    # diagnose dependency and config issues
 ```
