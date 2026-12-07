@@ -14,6 +14,14 @@ enabled = false
 binding = "EVENTS"
 dataset = "green_friends_events"
 
+[[kv_namespaces]]
+binding = "SIGHTINGS"
+id = "c4fb02f7f526402db3a89ce3f1ed03d6"
+
+[[send_email]]
+name = "ALERTS"
+destination_address = "greenfriends@gariasf.com"
+
 [[ratelimits]]
 name = "LIMITER"
 namespace_id = "1002"

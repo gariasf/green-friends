@@ -45,8 +45,8 @@ module.exports = defineConfig([
     },
   },
   {
-    // The relay's `cloudflare:*` modules exist only inside the Workers runtime.
-    files: ['relay/**/*.ts'],
+    // `cloudflare:*` modules exist only inside the Workers runtime.
+    files: ['relay/**/*.ts', 'collector/**/*.ts'],
     rules: { 'import/no-unresolved': ['error', { ignore: ['^cloudflare:'] }] },
   },
   {
