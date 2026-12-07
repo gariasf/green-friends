@@ -32,17 +32,40 @@ test('the token is an ES256 JWT for App Store Connect, valid 15 minutes, signed 
   ).toBe(true);
 });
 
-test('the key comes from the stack, its PEM on one line with literal \\n, or Apple is skipped', () => {
-  const oneLine = KEY.privateKey.trim().replaceAll('\n', '\\n');
-  const stack = {
+test.each([
+  ['with its line breaks', (pem: string) => pem],
+  ['on one line with literal \\n', (pem: string) => pem.trim().replaceAll('\n', '\\n')],
+  [
+    'with spaces for line breaks, as a one-line field pastes it',
+    (pem: string) => pem.trim().replaceAll('\n', ' '),
+  ],
+  ['with its line breaks dropped', (pem: string) => pem.trim().replaceAll('\n', '')],
+])('the key from the stack signs, its PEM pasted %s', (_form, paste) => {
+  const key = appStoreKey({
     APP_STORE_CONNECT_ISSUER_ID: KEY.issuerId,
     APP_STORE_CONNECT_KEY_ID: KEY.keyId,
-    APP_STORE_CONNECT_PRIVATE_KEY: oneLine,
-  };
-  expect(appStoreKey(stack)).toEqual({ ...KEY, privateKey: KEY.privateKey.trim() });
-  expect(appStoreKey({ ...stack, APP_STORE_CONNECT_PRIVATE_KEY: KEY.privateKey })).toEqual(KEY);
+    APP_STORE_CONNECT_PRIVATE_KEY: paste(KEY.privateKey),
+  });
+  const [header, payload, signature] = appStoreToken(key!, new Date()).split('.');
+  expect(
+    verify(
+      'sha256',
+      Buffer.from(`${header}.${payload}`),
+      { key: createPublicKey(SIGNING_KEY), dsaEncoding: 'ieee-p1363' },
+      Buffer.from(signature, 'base64url'),
+    ),
+  ).toBe(true);
+});
+
+test('without the three variables, Apple is skipped', () => {
   expect(appStoreKey({})).toBeNull();
-  expect(appStoreKey({ ...stack, APP_STORE_CONNECT_PRIVATE_KEY: '' })).toBeNull();
+  expect(
+    appStoreKey({
+      APP_STORE_CONNECT_ISSUER_ID: KEY.issuerId,
+      APP_STORE_CONNECT_KEY_ID: KEY.keyId,
+      APP_STORE_CONNECT_PRIVATE_KEY: '',
+    }),
+  ).toBeNull();
 });
 
 let database: PGlite;

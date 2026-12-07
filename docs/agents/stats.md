@@ -82,7 +82,7 @@ They're stack variables in Portainer, never in the repo:
 | `TUNNEL_TOKEN` | The tunnel's token (below). |
 | `APP_STORE_CONNECT_ISSUER_ID` | Optional. The Issuer ID on App Store Connect's Integrations page (below). |
 | `APP_STORE_CONNECT_KEY_ID` | Optional. The key's Key ID. |
-| `APP_STORE_CONNECT_PRIVATE_KEY` | Optional. The `.p8` file's text, `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----`. If the field takes one line only, write the line breaks as a literal `\n`: `awk 'NF {printf "%s\\n", $0}' AuthKey_<key id>.p8` prints it so. |
+| `APP_STORE_CONNECT_PRIVATE_KEY` | Optional. The `.p8` file's text, `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----`, pasted as it is. Portainer's one-line field turns its line breaks into spaces; the archiver rebuilds the key from its base64 body, so spaces, a literal `\n` or no breaks at all work. |
 
 The compose file refuses to start without the first five. The three `APP_STORE_CONNECT_*` are optional: unless all three are set, Apple's pull is skipped, so the stack can be deployed before the key exists.
 

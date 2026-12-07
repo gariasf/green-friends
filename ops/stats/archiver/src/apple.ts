@@ -25,7 +25,15 @@ export function appStoreKey(environment: Record<string, string | undefined>): Ap
   const keyId = environment.APP_STORE_CONNECT_KEY_ID;
   const privateKey = environment.APP_STORE_CONNECT_PRIVATE_KEY;
   if (!issuerId || !keyId || !privateKey) return null;
-  return { issuerId, keyId, privateKey: privateKey.replaceAll('\\n', '\n') };
+  const body = privateKey.replace(/-----(BEGIN|END) PRIVATE KEY-----|\\n|\s/g, '');
+  const lines = body.match(/.{1,64}/g) ?? [];
+  return {
+    issuerId,
+    keyId,
+    privateKey: ['-----BEGIN PRIVATE KEY-----', ...lines, '-----END PRIVATE KEY-----', ''].join(
+      '\n',
+    ),
+  };
 }
 
 export function appStoreToken(key: AppStoreKey, now: Date): string {
