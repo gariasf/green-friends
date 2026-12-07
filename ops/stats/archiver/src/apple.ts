@@ -17,7 +17,7 @@ export const REPORTS: Record<string, RegExp> = {
   installs_and_deletions: /^App Store Installations? and Deletions?( Standard)?$/i,
   sessions: /^App Sessions( Standard)?$/i,
   crashes: /^App Crashes( Standard)?$/i,
-  opt_in: /^App Store Opt-?In( Standard)?$/i,
+  opt_in: /^App (Store )?Opt[- ]?In( Standard)?$/i,
 };
 
 export function appStoreKey(environment: Record<string, string | undefined>): AppStoreKey | null {

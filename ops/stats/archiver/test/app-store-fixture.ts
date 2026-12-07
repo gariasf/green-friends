@@ -185,7 +185,7 @@ const REPORTS: Resource[] = [
   ['sessions', 'App Sessions Standard'],
   ['crashes-expanded', 'App Crashes Expanded'],
   ['crashes', 'App Crashes'],
-  ['opt-in', 'App Store Opt-in'],
+  ['opt-in', 'App Opt In'],
 ].map(([id, name]) => ({
   id,
   type: 'analyticsReports',
