@@ -1,0 +1,158 @@
+{
+  "uid": "where",
+  "title": "Where",
+  "tags": ["green-friends"],
+  "editable": false,
+  "schemaVersion": 41,
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timezone": "utc",
+  "templating": {
+    "list": [
+      {
+        "name": "channel",
+        "label": "Channel",
+        "type": "custom",
+        "query": "store,owner",
+        "current": {
+          "text": "store",
+          "value": "store"
+        },
+        "options": [
+          {
+            "text": "store",
+            "value": "store",
+            "selected": true
+          },
+          {
+            "text": "owner",
+            "value": "owner",
+            "selected": false
+          }
+        ]
+      }
+    ]
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": ["green-friends"],
+      "asDropdown": false,
+      "includeVars": true,
+      "keepTime": true,
+      "title": "Dashboards"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "barchart",
+      "title": "Language",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 12
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "archive"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "archive"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT language, sum(weight) AS phones FROM events WHERE name = 'active_month' AND channel = '$channel' AND day >= date_trunc('month', $__timeFrom()::timestamp) AND day <= $__timeTo() GROUP BY 1 ORDER BY 2 DESC LIMIT 20"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "legend": {
+          "showLegend": false
+        },
+        "stacking": "normal"
+      },
+      "description": "The phone’s first preferred language. Each phone counts once for each month it was opened, from the month the range starts in."
+    },
+    {
+      "id": 2,
+      "type": "barchart",
+      "title": "Region",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 12
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "archive"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "archive"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT region, sum(weight) AS phones FROM events WHERE name = 'active_month' AND channel = '$channel' AND day >= date_trunc('month', $__timeFrom()::timestamp) AND day <= $__timeTo() GROUP BY 1 ORDER BY 2 DESC LIMIT 20"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "legend": {
+          "showLegend": false
+        },
+        "stacking": "normal"
+      },
+      "description": "The region setting. Each phone counts once for each month it was opened, from the month the range starts in."
+    },
+    {
+      "id": 3,
+      "type": "barchart",
+      "title": "Season months",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 12
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "archive"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "archive"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE WHEN fields->>'growingStartMonth' = fields->>'growingEndMonth' THEN 'all year' ELSE to_char(make_date(2000, (fields->>'growingStartMonth')::int, 1), 'Mon') || '–' || to_char(make_date(2000, (fields->>'growingEndMonth')::int, 1), 'Mon') END AS growing, sum(weight) AS \"active days\" FROM events WHERE name = 'active_day' AND channel = '$channel' AND $__timeFilter(day) GROUP BY 1 ORDER BY 2 DESC LIMIT 20"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "legend": {
+          "showLegend": false
+        },
+        "stacking": "normal"
+      },
+      "description": "The Growing months set in Settings. Each phone counts once for each day it was opened."
+    }
+  ]
+}

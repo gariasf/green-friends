@@ -1,0 +1,15 @@
+apiVersion: 1
+datasources:
+  - name: Archive
+    uid: archive
+    type: grafana-postgresql-datasource
+    url: postgres:5432
+    user: stats
+    isDefault: true
+    editable: false
+    jsonData:
+      database: stats
+      sslmode: disable
+      postgresVersion: 1800
+    secureJsonData:
+      password: $POSTGRES_PASSWORD

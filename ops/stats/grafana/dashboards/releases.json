@@ -1,0 +1,180 @@
+{
+  "uid": "releases",
+  "title": "Releases",
+  "tags": ["green-friends"],
+  "editable": false,
+  "schemaVersion": 41,
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timezone": "utc",
+  "templating": {
+    "list": [
+      {
+        "name": "channel",
+        "label": "Channel",
+        "type": "custom",
+        "query": "store,owner",
+        "current": {
+          "text": "store",
+          "value": "store"
+        },
+        "options": [
+          {
+            "text": "store",
+            "value": "store",
+            "selected": true
+          },
+          {
+            "text": "owner",
+            "value": "owner",
+            "selected": false
+          }
+        ]
+      }
+    ]
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": ["green-friends"],
+      "asDropdown": false,
+      "includeVars": true,
+      "keepTime": true,
+      "title": "Dashboards"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Crash-free sessions by version",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "archive"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "archive"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT app_version || ' (' || build || ')' AS version,\n  coalesce(sum(weight) FILTER (WHERE name = 'session'), 0) AS sessions,\n  coalesce(sum(weight) FILTER (WHERE name = 'crash'), 0) AS \"fatal crashes\",\n  round(100 * (1 - coalesce(sum(weight) FILTER (WHERE name = 'crash'), 0)::numeric / nullif(sum(weight), 0)), 1) AS \"crash-free %\"\nFROM events WHERE (name = 'session' OR (name = 'crash' AND fields->>'kind' = 'fatal')) AND channel = '$channel' AND $__timeFilter(day)\nGROUP BY app_version, build ORDER BY string_to_array(app_version, '.')::int[] DESC, build::int DESC"
+        }
+      ],
+      "description": "Sessions come from Share usage and crashes from Share crash reports, so a phone sharing only one of them skews this. Only fatal crashes count: a render crash leaves the app running and a rejection may not end anything. A fatal crash ends its visit before the session is sent, so it counts as a session of its own. The top Crash reports below show every kind."
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Top Crash reports",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "archive"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "archive"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(fields->>'kind', fields->>'alert') AS what, fields->>'name' AS error, fields->>'message' AS message,\n  fields->>'screen' AS screen, app_version || ' (' || build || ')' AS version, sum(weight) AS count,\n  min(day)::text AS first, max(day)::text AS last,\n  array_to_string(coalesce(symbolicated, ARRAY(SELECT jsonb_array_elements_text(fields->'frames'))), ' ← ') AS frames\nFROM events WHERE name IN ('crash', 'error') AND channel = '$channel' AND $__timeFilter(day)\nGROUP BY 1, 2, 3, 4, 5, 9 ORDER BY count DESC LIMIT 50"
+        }
+      ],
+      "description": "what is the crash kind (fatal, rejection, render) or the error alert. frames are file:line:function from the build’s source map, innermost first; owner builds and builds whose map isn’t read yet show the raw frames.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "message"
+            },
+            "properties": [
+              {
+                "id": "custom.inspect",
+                "value": true
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 240
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "frames"
+            },
+            "properties": [
+              {
+                "id": "custom.inspect",
+                "value": true
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 240
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "type": "barchart",
+      "title": "Errors by alert",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "archive"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "archive"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT fields->>'alert' AS \"alert\", sum(weight) AS count FROM events WHERE name = 'error' AND channel = '$channel' AND $__timeFilter(day) GROUP BY 1 ORDER BY 2 DESC"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "legend": {
+          "showLegend": false
+        },
+        "stacking": "normal"
+      }
+    }
+  ]
+}

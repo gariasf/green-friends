@@ -62,7 +62,7 @@ The owner's own builds also carry an app token, which turns on three features th
 | `scripts/species/` | Builds the catalog from `curated.json`, Wikidata and GBIF |
 | `relay/` | The Cloudflare Worker behind Sync and Identify |
 | `collector/` | The Cloudflare Worker that takes opt-in Crash reports |
-| `ops/stats/` | The owner's Umbrel stack that archives the collector's data |
+| `ops/stats/` | The owner's Umbrel stack that archives the collector's data and shows it in Grafana |
 | `web/` | The landing page at `/`, the Web view at `/app/`, and the privacy and support pages |
 | `docs/adr/` | Architecture decision records |
 
