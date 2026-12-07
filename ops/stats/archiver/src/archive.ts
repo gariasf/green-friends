@@ -54,6 +54,22 @@ const SCHEMA = [
   count integer NOT NULL,
   PRIMARY KEY (day, name, app_version, build, channel, ios_major, language, region, fields)
 )`,
+  `CREATE TABLE IF NOT EXISTS apple_rows (
+  instance_id text NOT NULL,
+  segment integer NOT NULL,
+  place integer NOT NULL,
+  report text NOT NULL,
+  processing_date date NOT NULL,
+  day date NOT NULL,
+  columns jsonb NOT NULL,
+  PRIMARY KEY (instance_id, segment, place)
+)`,
+  'CREATE INDEX IF NOT EXISTS apple_rows_day ON apple_rows (report, day)',
+  `CREATE TABLE IF NOT EXISTS apple_instances (
+  id text PRIMARY KEY,
+  report text NOT NULL,
+  processing_date date NOT NULL
+)`,
 ];
 
 const COUNTED_COLUMNS = 'day, name, app_version, build, channel, ios_major, language, region';

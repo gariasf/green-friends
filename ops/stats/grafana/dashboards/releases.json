@@ -76,12 +76,94 @@
       "description": "Sessions come from Share usage and crashes from Share crash reports, so a phone sharing only one of them skews this. Only fatal crashes count: a render crash leaves the app running and a rejection may not end anything. A fatal crash ends its visit before the session is sent, so it counts as a session of its own. The top Crash reports below show every kind."
     },
     {
+      "id": 4,
+      "type": "table",
+      "title": "Apple: crash-free sessions by version",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 16,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "archive"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "archive"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT columns->>'App Version' AS version,\n  coalesce(sum((columns->>'Sessions')::numeric) FILTER (WHERE report = 'sessions'), 0) AS sessions,\n  coalesce(sum((columns->>'Crashes')::numeric) FILTER (WHERE report = 'crashes'), 0) AS crashes,\n  round(100 * (1 - coalesce(sum((columns->>'Crashes')::numeric) FILTER (WHERE report = 'crashes'), 0) / nullif(sum((columns->>'Sessions')::numeric) FILTER (WHERE report = 'sessions'), 0)), 1) AS \"crash-free %\"\nFROM apple_rows WHERE report IN ('sessions', 'crashes') AND '$channel' = 'store' AND $__timeFilter(day)\nGROUP BY 1 ORDER BY string_to_array(substring(columns->>'App Version' from '^[0-9]+(?:\\.[0-9]+)*'), '.')::int[] DESC NULLS LAST"
+        }
+      ],
+      "description": "Every crash Apple sees, of the store app's versions, against its sessions. From App Store Connect's daily reports, which count only people who share with app developers; a day can still change for up to 5 days. Apple counts the store app, so it shows on the store channel and nothing on owner."
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Apple: opt-in rate",
+      "gridPos": {
+        "x": 16,
+        "y": 7,
+        "w": 8,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "archive"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "archive"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT round(100 * sum((columns->>'Users Opting-In')::numeric) / nullif(sum((columns->>'Downloading Users')::numeric), 0), 1) AS \"opt-in %\" FROM apple_rows WHERE report = 'opt_in' AND '$channel' = 'store' AND $__timeFilter(day)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "noValue": "–",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      },
+      "description": "First-time downloaders who share with app developers, of all first-time downloaders: Apple's other panels count only them. A day can still change for up to 3 days. Apple counts the store app, so it shows on the store channel and nothing on owner."
+    },
+    {
       "id": 2,
       "type": "table",
       "title": "Top Crash reports",
       "gridPos": {
         "x": 0,
-        "y": 7,
+        "y": 14,
         "w": 24,
         "h": 12
       },
@@ -147,7 +229,7 @@
       "title": "Errors by alert",
       "gridPos": {
         "x": 0,
-        "y": 19,
+        "y": 26,
         "w": 24,
         "h": 8
       },

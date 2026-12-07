@@ -28,7 +28,7 @@ The Worker in `collector/` that takes the phone's Usage data and Crash reports: 
 
 ### Stats
 
-The stack in `ops/stats/` on the owner's Umbrel: Postgres; the archiver, which pulls the collector's data every hour, reads crash frames with the build's source map, and keeps raw rows 25 months; Grafana's dashboards at `stats.your-green-friends.com` through a tunnel behind Access; its tables, dashboards, Portainer deploy and secrets. See `docs/agents/stats.md`.
+The stack in `ops/stats/` on the owner's Umbrel: Postgres; the archiver, which pulls the collector's data every hour, reads crash frames with the build's source map, and keeps raw rows 25 months, and App Store Connect's daily reports; Grafana's dashboards at `stats.your-green-friends.com` through a tunnel behind Access; its tables, dashboards, Portainer deploy and secrets. See `docs/agents/stats.md`.
 
 ### Web view
 

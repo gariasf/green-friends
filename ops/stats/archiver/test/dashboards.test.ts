@@ -1,10 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 
 import { PGlite } from '@electric-sql/pglite';
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
 
 import { CARE_TIMINGS, SEARCH_RESULTS, SESSION_DURATIONS } from '../../../../src/core/allowlist.ts';
+import { pullAppleReports } from '../src/apple.ts';
 import { archive } from '../src/archive.ts';
+import { fakeAppStore, KEY } from './app-store-fixture.ts';
 
 const DASHBOARDS_DIRECTORY = new URL('../../grafana/dashboards/', import.meta.url);
 
@@ -15,7 +17,7 @@ const dashboards: Dashboard[] = readdirSync(DASHBOARDS_DIRECTORY)
   .filter((file) => file.endsWith('.json'))
   .map((file) => JSON.parse(readFileSync(new URL(file, DASHBOARDS_DIRECTORY), 'utf8')));
 
-const queries = dashboards.flatMap((dashboard) =>
+const allQueries = dashboards.flatMap((dashboard) =>
   dashboard.panels.flatMap((panel) =>
     (panel.targets ?? []).map((target) => ({
       label: `${dashboard.title} / ${panel.title} / ${target.refId}`,
@@ -23,6 +25,10 @@ const queries = dashboards.flatMap((dashboard) =>
     })),
   ),
 );
+
+const readsApple = (sql: string) => /\bapple_/.test(sql);
+const queries = allQueries.filter(({ sql }) => !readsApple(sql));
+const appleQueries = allQueries.filter(({ sql }) => readsApple(sql));
 
 const ENVELOPE = {
   schema_version: 1,
@@ -106,6 +112,8 @@ beforeAll(async () => {
       ),
     ],
   );
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  await pullAppleReports({ database, fetch: fakeAppStore().fetch, key: KEY });
 });
 
 const RANGE_FROM = "'2026-11-07T00:00:00Z'";
@@ -136,7 +144,7 @@ test('the five dashboards are there, each with queries', () => {
     'Where',
   ]);
   for (const dashboard of dashboards) {
-    expect(queries.some((query) => query.label.startsWith(`${dashboard.title} /`))).toBe(true);
+    expect(allQueries.some((query) => query.label.startsWith(`${dashboard.title} /`))).toBe(true);
   }
 });
 
@@ -150,8 +158,24 @@ test.each(queries)('$label shows nothing of it on the store channel', async ({ s
   expect(result.every((row) => Object.values(row).every(isNothing))).toBe(true);
 });
 
+test('Overview and Releases show Apple’s numbers', () => {
+  for (const title of ['Overview', 'Releases']) {
+    expect(appleQueries.some((query) => query.label.startsWith(`${title} /`))).toBe(true);
+  }
+});
+
+test.each(appleQueries)('$label shows Apple’s data on the store channel', async ({ sql }) => {
+  const result = await rows(sql, 'store');
+  expect(result.some((row) => Object.values(row).some((value) => !isNothing(value)))).toBe(true);
+});
+
+test.each(appleQueries)('$label shows nothing on the owner channel', async ({ sql }) => {
+  const result = await rows(sql, 'owner');
+  expect(result.every((row) => Object.values(row).every(isNothing))).toBe(true);
+});
+
 test('a board orders buckets as the allowlist lists them', () => {
-  const orders = queries.flatMap(({ sql }) =>
+  const orders = allQueries.flatMap(({ sql }) =>
     [...sql.matchAll(/ARRAY\[([^\]]*)\]/g)].map((match) =>
       match[1].split(', ').map((value) => value.slice(1, -1)),
     ),

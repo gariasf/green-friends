@@ -305,6 +305,94 @@
         "xTickLabelRotation": -45
       },
       "description": "Retention: each phone counts once for each day it was opened. pre is a phone that had plants before it first shared usage."
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Apple: sessions each day",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "archive"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "archive"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS time, sum((columns->>'Sessions')::numeric) AS sessions FROM apple_rows WHERE report = 'sessions' AND '$channel' = 'store' AND $__timeFilter(day) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "description": "From App Store Connect's daily reports, which count only people who share with app developers; a day can still change for up to 5 days. Apple counts the store app, so it shows on the store channel and nothing on owner."
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Apple: installs and deletions each day",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "archive"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "archive"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamp AS time, coalesce(sum((columns->>'Counts')::numeric) FILTER (WHERE lower(columns->>'Event') = 'install' AND lower(columns->>'Download Type') = 'first-time download'), 0) AS installs, coalesce(sum((columns->>'Counts')::numeric) FILTER (WHERE lower(columns->>'Event') = 'delete'), 0) AS deletions FROM apple_rows WHERE report = 'installs_and_deletions' AND '$channel' = 'store' AND $__timeFilter(day) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true
+        }
+      },
+      "description": "Installs are first-time downloads only; deletions are every deletion. From App Store Connect's daily reports, which count only people who share with app developers; a day can still change for up to 5 days. Apple counts the store app, so it shows on the store channel and nothing on owner."
     }
   ]
 }

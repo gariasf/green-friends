@@ -1,5 +1,6 @@
 import pg from 'pg';
 
+import { appStoreKey, pullAppleReports } from './apple.ts';
 import { archive, type Cloudflare, type DataPoint } from './archive.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -30,10 +31,19 @@ const cloudflare: Cloudflare = {
 // node-postgres reads PGHOST, PGUSER, PGPASSWORD and PGDATABASE.
 const database = new pg.Pool();
 
+const key = appStoreKey(process.env);
+if (key === null) console.log("Apple's reports skipped: no App Store Connect key in the stack");
+
 async function run(): Promise<void> {
   try {
     await archive({ database, cloudflare, now: new Date() });
     console.log(`archived at ${new Date().toISOString()}`);
+  } catch (error) {
+    console.error(error);
+  }
+  if (key === null) return;
+  try {
+    await pullAppleReports({ database, fetch, key });
   } catch (error) {
     console.error(error);
   }
