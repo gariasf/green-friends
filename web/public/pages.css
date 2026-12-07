@@ -83,3 +83,49 @@ a {
   padding-top: 1rem;
   border-top: 1px solid var(--separator);
 }
+
+h3 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+code {
+  font:
+    0.88em ui-monospace,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+}
+
+table {
+  width: 100%;
+  margin: 0 0 1rem;
+  border-collapse: collapse;
+  font-size: 0.94rem;
+}
+
+th,
+td {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border-top: 1px solid var(--separator);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  width: 10rem;
+  font-weight: 400;
+}
+
+@media (max-width: 30rem) {
+  th,
+  td {
+    display: block;
+    width: auto;
+  }
+
+  td {
+    padding-top: 0;
+    border-top: 0;
+  }
+}

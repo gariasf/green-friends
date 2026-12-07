@@ -41,7 +41,7 @@
 
 ## Two builds
 
-The App Store build is local-only: version 1.0 makes no network requests at all, and its App Privacy label is *Data Not Collected*. The next version adds Share crash reports to Settings, off until the user turns it on: Crash reports with no ID and nothing the user typed, sent to a small collector Worker ([ADR-0013](docs/adr/0013-usage-data-and-crash-reports-are-opt-in-anonymous-and-our-own.md)).
+The App Store build is local-only: version 1.0 makes no network requests at all, and its App Privacy label is *Data Not Collected*. Version 1.1 adds Share usage and Share crash reports to Settings, both off until the user says yes: Usage data and Crash reports with no ID and nothing the user typed, sent to a small collector Worker ([ADR-0013](docs/adr/0013-usage-data-and-crash-reports-are-opt-in-anonymous-and-our-own.md)). Its label is *Data Not Linked to You*; [`/privacy`](https://your-green-friends.com/privacy) lists every field, and [the Art. 30 record](docs/art-30-record.md) covers the processing.
 
 The owner's own builds also carry an app token, which turns on three features that go off the phone ([ADR-0012](docs/adr/0012-the-app-store-build-has-no-sync-or-identify.md)):
 

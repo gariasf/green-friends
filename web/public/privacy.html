@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="description" content="Green Friends collects no data." />
+    <meta
+      name="description"
+      content="Your Garden stays on your iPhone. Green Friends shares anonymous Usage data and Crash reports only if you say yes."
+    />
     <title>Privacy policy · Green Friends</title>
     <link rel="canonical" href="https://your-green-friends.com/privacy" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -17,14 +20,20 @@
       <p class="app"><a href="/">Green Friends</a></p>
       <h1>Privacy policy</h1>
       <p class="updated">
-        Last updated 11 November 2026. It covers Green Friends as the App Store offers it.
+        Last updated 7 December 2026. It covers Green Friends as the App Store offers it.
       </p>
 
       <h2>In short</h2>
       <p>
-        Green Friends collects no data. There's no account, no analytics, no ads and no tracking,
-        and the app sends nothing about you or your Garden anywhere. What you add stays on your
-        iPhone.
+        Your Garden stays on your iPhone. There's no account, no ads and no tracking, and nothing
+        you add to the app is ever sent anywhere.
+      </p>
+      <p>
+        From version 1.1, the app asks you once whether to share anonymous Usage data and Crash
+        reports with us. Both stay off unless you say yes, and you can turn either off at any time
+        in Settings. What's shared never includes your plants' names, Notes or photos, anything you
+        type or search, a time of day, or anything that tells your iPhone apart from another.
+        Version 1.0 shares nothing.
       </p>
 
       <h2>What stays on your iPhone</h2>
@@ -53,17 +62,293 @@
       <p>
         Export garden makes one file with your plants, Care Logs, photos and settings, and hands it
         to the share sheet. Where it goes, whether Mail, Files, AirDrop or anywhere else, is your
-        choice, and that service's own terms apply there.
+        choice, and that service's own terms apply there. An Export never includes your sharing
+        choices.
       </p>
 
       <h2>Links</h2>
       <p>A Fun fact's source opens in your browser, under that website's own policy.</p>
 
+      <h2>Usage data and crash reports</h2>
+      <p>
+        The first time you save a plant or log care, the app asks whether to share. "Share both",
+        "Only crash reports" and "Don't share" are equally easy to pick. Afterwards, Settings › Help
+        improve Green Friends has a switch for each, Share usage and Share crash reports, and See
+        what's sent shows exactly what's waiting to go and the last batch that went.
+      </p>
+      <ul>
+        <li>
+          <strong>Usage data</strong> counts when and for what the app is used: a day it was opened,
+          a plant added, care logged. It goes only while Share usage is on.
+        </li>
+        <li>
+          <strong>Crash reports</strong> describe an error and where in the app's code it happened.
+          They go only while Share crash reports is on.
+        </li>
+      </ul>
+
+      <h2>Why we ask</h2>
+      <p>
+        To find out whether a new version broke something and fix it quickly; how many people use
+        the app and whether they come back; whether care gets logged on time and which parts of the
+        app help; where the plant catalog falls short; and which languages, regions and seasons to
+        support next. We only ever look at totals.
+      </p>
+
+      <h2>What the app keeps and reads on your iPhone</h2>
+      <p>
+        Until you answer the question or turn a switch on, the app keeps nothing about sharing on
+        your iPhone. After that it keeps one small file beside your Garden with your two choices,
+        which version of the question you agreed to, the last day it counted the app as used, the
+        reports waiting to go, and the last batch sent, which See what's sent shows. The names of
+        the last few things the app did are held in its memory while it runs, never on the phone's
+        storage.
+      </p>
+      <p>
+        While Share usage is on, each day's count reads the day your Garden's data was first created
+        on your iPhone, and sends only how many days ago that was, as a range. The app never keeps
+        that day anywhere else.
+      </p>
+      <p>
+        Keeping that file and reading that day need your consent under EU law, as sending does, so
+        the app does neither until you say yes. Turning a switch off deletes whatever it had waiting
+        to go. Settings › Erase all data turns both off and empties the file of everything but the
+        last day counted and the report of the erase itself, and the app asks again.
+      </p>
+
+      <h2>What's sent</h2>
+      <p>
+        Reports are gathered on your iPhone and sent together in a batch, when the app opens or
+        leaves the screen, and later if you're offline. Each event carries its name, the day it
+        happened (a date, never a time) and the details below, and nothing else. Every batch also
+        says:
+      </p>
+      <table>
+        <tbody>
+          <tr>
+            <th><code>schemaVersion</code></th>
+            <td>The version of this format.</td>
+          </tr>
+          <tr>
+            <th><code>consentVersion</code></th>
+            <td>Which version of the question you agreed to.</td>
+          </tr>
+          <tr>
+            <th><code>appVersion</code>, <code>build</code></th>
+            <td>The app's version and build number.</td>
+          </tr>
+          <tr>
+            <th><code>channel</code></th>
+            <td>Whether it's the App Store's build or the developer's own.</td>
+          </tr>
+          <tr>
+            <th><code>iosMajor</code></th>
+            <td>iOS's major version, such as 26.</td>
+          </tr>
+          <tr>
+            <th><code>language</code></th>
+            <td>
+              The first language in your iPhone's preferred languages, the language only, such as
+              en.
+            </td>
+          </tr>
+          <tr>
+            <th><code>region</code></th>
+            <td>The country of your iPhone's Region setting, such as ES.</td>
+          </tr>
+          <tr>
+            <th><code>batchId</code></th>
+            <td>
+              A random number made for that batch alone, so a batch that arrives twice is counted
+              once. It's never reused, so it can't tell iPhones apart.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Usage data</h3>
+      <table>
+        <tbody>
+          <tr>
+            <th><code>install</code></th>
+            <td>Once, the first time usage is shared. No details.</td>
+          </tr>
+          <tr>
+            <th><code>active_day</code></th>
+            <td>
+              The first use in a day, with: <code>daysSinceInstall</code>, how many days ago your
+              Garden's data was created on your iPhone, exact up to 30 and then 31–60, 61–90,
+              91–180, 181–365 or more, or that it isn't known; <code>plants</code>, how many plants
+              you have, Archived ones left out, as a range (0, 1, 2–3, 4–6, 7–10, 11–20, 21–50, 51
+              or more); <code>digestOn</code>, whether iOS lets the app send the Daily Digest; and
+              <code>growingStartMonth</code> and <code>growingEndMonth</code>, the months your
+              Growing season starts and ends.
+            </td>
+          </tr>
+          <tr>
+            <th><code>active_week</code>, <code>active_month</code></th>
+            <td>The first use in a week and in a month. No details.</td>
+          </tr>
+          <tr>
+            <th><code>session</code></th>
+            <td>
+              Each time the app leaves the screen: <code>views</code>, which kinds of screen you
+              opened and how many times, such as a plant's page twice, never which plant; and
+              <code>duration</code>, how long the app was open, as under 30 seconds, up to 2
+              minutes, up to 10 minutes, or longer.
+            </td>
+          </tr>
+          <tr>
+            <th><code>plant_added</code></th>
+            <td>
+              <code>species</code>, the catalog Species' Wikidata number (such as Q161077, the
+              Monstera), or none; and <code>photo</code>, whether its photo came from the camera,
+              the library or nowhere.
+            </td>
+          </tr>
+          <tr>
+            <th><code>plant_changed</code></th>
+            <td>
+              <code>change</code>: edited, archived, unarchived, deleted, a new photo, or the photo
+              framed.
+            </td>
+          </tr>
+          <tr>
+            <th><code>care_logged</code></th>
+            <td>
+              <code>type</code>, the Care Type, a Note or a Soil check; <code>timing</code>, early,
+              due, 1, 2–3, 4–7 or 8 or more days overdue, or unscheduled; <code>backdated</code>,
+              whether you set an earlier day; and <code>from</code>, Today or the plant's page.
+            </td>
+          </tr>
+          <tr>
+            <th><code>care_changed</code></th>
+            <td>
+              <code>type</code>, as above, and <code>change</code>: edited, deleted or undone.
+            </td>
+          </tr>
+          <tr>
+            <th><code>guide_opened</code>, <code>symptom_opened</code></th>
+            <td>
+              Which Care Guide (<code>profile</code>) or Symptom (<code>symptom</code>) was opened,
+              by its name in the app's own catalog.
+            </td>
+          </tr>
+          <tr>
+            <th><code>species_search</code></th>
+            <td>
+              <code>results</code>, how many Species a search found (0, 1, 2–5, 6 or more); and
+              <code>outcome</code>, whether you picked one, went on without one, or cancelled. Never
+              what you typed.
+            </td>
+          </tr>
+          <tr>
+            <th><code>export</code>, <code>import</code>, <code>erase_all</code></th>
+            <td>
+              <code>outcome</code>, whether it worked; and <code>plants</code>, how many plants, as
+              the same range as above.
+            </td>
+          </tr>
+          <tr>
+            <th><code>digest_opened</code></th>
+            <td>The Daily Digest was tapped. No details.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Crash reports</h3>
+      <table>
+        <tbody>
+          <tr>
+            <th><code>error</code></th>
+            <td>
+              When the app shows an error message: <code>alert</code>, which message it was, such as
+              "Could not export"; <code>name</code>, the error's kind, such as TypeError;
+              <code>message</code>, its text, with anything in quotes, numbers of three or more
+              digits, IDs, file paths, web and email addresses and times taken out, cut to 160
+              characters; <code>frames</code>, up to 30 places in the app's code, each as a function
+              name and a position; and <code>screen</code>, which kind of screen was open.
+            </td>
+          </tr>
+          <tr>
+            <th><code>crash</code></th>
+            <td>
+              When the app stops on an error, a screen fails to draw, or an error goes unhandled in
+              the background: <code>kind</code>, which of those it was; the same <code>name</code>,
+              <code>message</code>, <code>frames</code> and <code>screen</code>; and
+              <code>lastEventNames</code>, the names of up to 10 events just before it, such as
+              <code>care_logged</code>, never their details.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>What's never sent</h2>
+      <p>
+        Your plants' names, Notes, photos or Care Logs; anything you type or search; a time of day;
+        your name, email or Apple Account; and any number that stays the same on your iPhone, such
+        as a device or install ID. So nothing sent can be tied back to you or to your iPhone.
+      </p>
+
+      <h2>Our legal basis</h2>
+      <p>
+        Your consent (GDPR Art. 6(1)(a), and Art. 5(3) of the ePrivacy Directive for what the app
+        keeps and reads on your iPhone). You can withdraw it at any time by turning the switches
+        off. Withdrawing doesn't undo what was sent before, but nothing more goes.
+      </p>
+
+      <h2>Where it goes, and for how long</h2>
+      <ul>
+        <li>
+          <strong>Cloudflare</strong> receives each batch at t.your-green-friends.com and stores it
+          for us, as our processor under its Data Processing Addendum. Cloudflare is a US company,
+          so data may be handled in the United States, under the EU-US Data Privacy Framework, which
+          Cloudflare is certified to, and the Standard Contractual Clauses in its Addendum.
+        </li>
+        <li>
+          <strong>Your IP address</strong> reaches Cloudflare with any request, as with any website.
+          It's used to deliver the batch and to limit how often one address can send, and we never
+          write it down. The same goes for the standard description of the app and iOS's networking
+          library that every request carries. We keep no record of requests.
+        </li>
+        <li>
+          <strong>Cloudflare keeps</strong> each event for 3 months, with the time it arrived, as
+          every database entry there carries. We'll also copy them to the developer's own server,
+          which keeps each event for 25 months and only daily totals after that.
+        </li>
+        <li>
+          <strong>The first time a crash shows up</strong> in a version, the developer gets an email
+          with the app's version and build, and the crash's kind, name, message, screen and first
+          few code places, to fix it quickly.
+        </li>
+      </ul>
+      <p>We never sell or share it with anyone else, and never use it for ads.</p>
+
+      <h2>Your rights</h2>
+      <p>
+        Under the GDPR you can ask to access, correct or delete personal data about you, to restrict
+        or object to its use, and to take it with you, and you can withdraw consent at any time.
+      </p>
+      <p>
+        What's sent carries nothing that identifies you or your iPhone, and we keep no IP address,
+        so we can't tell which reports came from you (GDPR Art. 11). We can act on these rights only
+        if you give us something that picks your reports out, and in practice nothing can. What you
+        can always do on your iPhone: See what's sent shows what's waiting and what last went;
+        turning a switch off deletes what's waiting and stops anything more; and Erase all data
+        starts afresh.
+      </p>
+      <p>
+        You can complain to the Spanish data protection authority, the
+        <a href="https://www.aepd.es/">Agencia Española de Protección de Datos</a>, or to the one
+        where you live.
+      </p>
+
       <h2>Deleting your data</h2>
       <p>
-        Settings › Erase all data removes every plant, Care Log, photo and setting from the app, and
-        deleting the app removes everything. Since the app sends us nothing, there's nothing for us
-        to delete; write to us if you'd like that confirmed.
+        Settings › Erase all data removes every plant, Care Log, photo and setting from the app,
+        your sharing choices included, and deleting the app removes everything. Nothing we receive
+        can be traced back to you, so there's nothing of yours for us to find and delete; write to
+        us if you'd like that confirmed.
       </p>
 
       <h2>Contact</h2>
@@ -76,8 +361,8 @@
 
       <h2>Changes</h2>
       <p>
-        If the app is ever to send anything off your iPhone, this page will say so before the
-        version that does is released.
+        If what the app sends ever changes, this page will say so before the version that does is
+        released.
       </p>
 
       <p class="more"><a href="/support">Support</a></p>

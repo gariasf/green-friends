@@ -83,7 +83,11 @@ A Crash report's frames are `function@line:column` positions in the Hermes bytec
 
 These are the choices behind the listing (spec #106), so a change to the app keeps them true:
 
-- **App Privacy:** Data Not Collected. That stays true only while the store build makes no network request, which holds for 1.0. A store build from `main` sends Usage data and Crash reports once the user turns their switches on (ADR-0013), so the label and `/privacy` change before the next version is submitted (spec #113).
+- **App Privacy** (from 1.1, ADR-0013, spec #113): Data Not Linked to You, nothing used for tracking. The label is set per app, not per version, so it changes when 1.1 is submitted; until then App Store Connect still says Data Not Collected, which is 1.0's. Opt-in data is still declared: the optional-disclosure exception needs an account name.
+  - **Usage Data › Product Interaction**, for Analytics.
+  - **Diagnostics › Crash Data** and **Other Diagnostic Data**, for App Functionality.
+  - Each answer is "not linked to the user's identity" and "not used for tracking". Data Linked to You would need an ID per install, and the app sends none.
+  - The privacy manifest (`ios.privacyManifests` in `app.json`) declares the same three types, so Xcode's privacy report matches the label. A new event or field means changing the allowlist, `/privacy` (whose test checks that it names every event and field the allowlist takes) and, if it's a new kind of data, this label and the manifest together.
 - **Export compliance:** answered by `ITSAppUsesNonExemptEncryption` (`ios.config.usesNonExemptEncryption: false`). The only encryption is expo-crypto's AES, through CryptoKit, which is the operating system's.
 - **Availability:**
   - Northern-hemisphere storefronts only, while the growing-month range defaults to March–October.
