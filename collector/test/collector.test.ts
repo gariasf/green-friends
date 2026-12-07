@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import { describe, expect, it, vi } from 'vitest';
 
-import { BATCH_MAX_BYTES, BATCH_MAX_EVENTS, type Envelope } from '../../src/core/allowlist';
+import {
+  BATCH_MAX_BYTES,
+  BATCH_MAX_EVENTS,
+  type CrashKind,
+  type Envelope,
+} from '../../src/core/allowlist';
 import {
   CONSENT_VERSION,
   SHARING_OFF,
@@ -79,6 +85,8 @@ async function usageBatch(): Promise<Envelope> {
 function collector({ limited = false } = {}) {
   const points: AnalyticsEngineDataPoint[] = [];
   const limiterKeys: string[] = [];
+  const emails: EmailMessageBuilder[] = [];
+  const sightings = new Map<string, string>();
   const env: Env = {
     EVENTS: { writeDataPoint: (point) => void points.push(point ?? {}) },
     LIMITER: {
@@ -87,9 +95,23 @@ function collector({ limited = false } = {}) {
         return { success: !limited };
       },
     },
+    SIGHTINGS: {
+      get: async (key: string) => sightings.get(key) ?? null,
+      put: async (key: string, value: string) => void sightings.set(key, value),
+    } as unknown as KVNamespace,
+    ALERTS: {
+      async send(message: EmailMessage | EmailMessageBuilder) {
+        emails.push(message as EmailMessageBuilder);
+        return { messageId: String(emails.length) };
+      },
+    },
   };
-  const send = (path: string, init: RequestInit) =>
-    worker.fetch(new Request(new URL(path, BATCH_URL), init), env);
+  const send = async (path: string, init: RequestInit) => {
+    const context = createExecutionContext();
+    const response = await worker.fetch(new Request(new URL(path, BATCH_URL), init), env, context);
+    await waitOnExecutionContext(context);
+    return response;
+  };
   const post = (batch: unknown, headers: Record<string, string> = {}) => {
     const body = typeof batch === 'string' ? batch : JSON.stringify(batch);
     const length = String(new TextEncoder().encode(body).length);
@@ -99,8 +121,110 @@ function collector({ limited = false } = {}) {
       body,
     });
   };
-  return { points, limiterKeys, send, post };
+  return { points, limiterKeys, emails, send, post };
 }
+
+async function crashBatch(...crashes: [CrashKind, Error][]): Promise<Envelope> {
+  const { sharing, sent } = appSharing({ crashReportsShared: true });
+  for (const [kind, error] of crashes) sharing.recordCrash(kind, error, '/(tabs)/(today)');
+  await sharing.flush();
+  return JSON.parse(sent[0]);
+}
+
+function thrown(functionName: string): Error {
+  const error = new TypeError("Cannot read property 'water' of undefined");
+  error.stack = [
+    `TypeError: Cannot read property 'water' of undefined`,
+    `    at ${functionName} (address at /private/var/containers/Bundle/Application/3F2B8C1E/GreenFriends.app/main.jsbundle:1:4521)`,
+    '    at anonymous (address at /private/var/containers/Bundle/Application/3F2B8C1E/GreenFriends.app/main.jsbundle:1:99)',
+  ].join('\n');
+  return error;
+}
+
+describe('the crash alert', () => {
+  it('emails the first sighting of a crash in a build', async () => {
+    const { emails, post } = collector();
+
+    expect((await post(await crashBatch(['fatal', thrown('logCare')]))).status).toBe(204);
+
+    expect(emails).toEqual([
+      {
+        from: { name: 'Green Friends collector', email: 'alerts@your-green-friends.com' },
+        to: 'greenfriends@gariasf.com',
+        subject: 'New crash in 1.1.0 (4), owner: fatal TypeError',
+        text: [
+          'A crash seen for the first time in this build.',
+          '',
+          'Kind: fatal',
+          'Build: 1.1.0 (4), owner',
+          'Error: TypeError',
+          'Message: Cannot read property <quoted> of undefined',
+          'Screen: /(tabs)/(today)',
+          'Top frames:',
+          '  logCare@1:4521',
+          '  anonymous@1:99',
+          '',
+        ].join('\n'),
+      },
+    ]);
+  });
+
+  it('emails a crash once, however often it comes back', async () => {
+    const { emails, post } = collector();
+
+    await post(await crashBatch(['fatal', thrown('logCare')], ['fatal', thrown('logCare')]));
+    await post(await crashBatch(['fatal', thrown('logCare')]));
+
+    expect(emails).toHaveLength(1);
+  });
+
+  it('tells crashes apart by kind, error name and top frames', async () => {
+    const { emails, post } = collector();
+    const renamed = thrown('logCare');
+    renamed.name = 'RangeError';
+
+    await post(
+      await crashBatch(
+        ['fatal', thrown('logCare')],
+        ['render', thrown('logCare')],
+        ['fatal', renamed],
+        ['fatal', thrown('saveCare')],
+      ),
+    );
+
+    expect(emails.map((email) => email.subject)).toEqual([
+      'New crash in 1.1.0 (4), owner: fatal TypeError',
+      'New crash in 1.1.0 (4), owner: render TypeError',
+      'New crash in 1.1.0 (4), owner: fatal RangeError',
+      'New crash in 1.1.0 (4), owner: fatal TypeError',
+    ]);
+  });
+
+  it('sends at most 10 emails a day, and a crash held back the day after', async () => {
+    const { emails, post } = collector();
+    const crashes = (from: number, to: number) =>
+      Array.from({ length: to - from }, (_, offset): [CrashKind, Error] => [
+        'fatal',
+        thrown(`screen${from + offset}`),
+      ]);
+    vi.useFakeTimers({ now: new Date('2026-12-07T09:00:00Z'), toFake: ['Date'] });
+    try {
+      await post(await crashBatch(...crashes(0, 8)));
+      await post(await crashBatch(...crashes(8, 12)));
+      expect(emails).toHaveLength(10);
+
+      vi.setSystemTime(new Date('2026-12-08T09:00:00Z'));
+      await post(await crashBatch(...crashes(8, 12)));
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(emails.slice(10).map((email) => email.text?.match(/screen\d+/)?.[0])).toEqual([
+      'screen10',
+      'screen11',
+    ]);
+  });
+});
 
 describe('the collector', () => {
   it('writes one data point per event of a batch the app built', async () => {

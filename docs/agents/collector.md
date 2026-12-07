@@ -12,7 +12,7 @@ It's its own npm package, like `relay/`: root `npm test` and `npm run typecheck`
   2. A `Content-Length`, since a body's size can't be checked before it's read without one: 411.
   3. At most 64 KB (`BATCH_MAX_BYTES`): 413.
   4. JSON that passes the allowlist (`batchProblem`): 400, with the path of the first thing wrong as its body, such as `events[0].fields.alert`.
-- **A batch that passes** gets 204, and each of its events becomes one data point in the `green_friends_events` dataset (the `EVENTS` binding).
+- **A batch that passes** gets 204, and each of its events becomes one data point in the `green_friends_events` dataset (the `EVENTS` binding). A crash new to its build is emailed to the owner (see The crash alert).
 - **It needs no secret** (ADR-0013), so the store build carries none (ADR-0012). Anyone can post to it; the allowlist, the size caps and the rate limits bound what that gets them.
 
 ### A data point
@@ -38,6 +38,22 @@ It's its own npm package, like `relay/`: root `npm test` and `npm run typecheck`
 - `batchId` with `double1` names one event, which is how a reader drops duplicates. The id is random for each batch and stays with the phone's queue only until that batch lands (after that it's only inside the last batch sent, which See what's sent shows), so a batch sent twice (its 204 lost on the way back) carries the same id both times. It says nothing about the phone.
 - Queries weight by `_sample_interval`, since Analytics Engine samples at volume.
 
+## The crash alert
+
+The first time a crash shows up in a build, the collector emails greenfriends@gariasf.com (spec #113, #119). It runs after the 204 (`waitUntil`), so a failed alert never fails a batch.
+
+- **A crash is the same crash** when its build (appVersion, build number and channel), its kind, its error name and its top 5 frames match. The message isn't part of it. The `SIGHTINGS` KV namespace keeps one mark per crash, `crash:` and the SHA-256 of those, holding the day it was first seen. Marks never expire.
+- **The email** comes from `alerts@your-green-friends.com` through the `ALERTS` binding (`send_email`, locked to the one address by `destination_address`). It gives the kind, the build, the error name, the scrubbed message, the screen and the top 5 frames: the same fields the data point holds, nothing more.
+- **At most 10 emails a UTC day,** counted in `SIGHTINGS` under `alerts:<day>` (kept 2 days). A new crash past the cap isn't marked, so it gets its email on a later day if it comes back. KV is eventually consistent, so two phones crashing at once can each send an email, and the count can run a little over.
+- **The count is written once a batch,** after its emails: KV takes one write a second to a key.
+- **At most 10 distinct crashes are checked a batch,** the first ones in it, so a batch can't spend more than 11 KV reads.
+- **The order:** the email first, then the marks, so an email that fails is tried again by the crash's next report.
+- **It needs Email Routing** on `your-green-friends.com`, with greenfriends@gariasf.com a verified destination address, before the deploy that brings the alert. Sends to a verified address are free on every plan.
+- **The `SIGHTINGS` namespace** (`green-friends-collector-sightings`) was made with `wrangler kv namespace create`, and its id is in `wrangler.toml`. Wrangler doesn't make a missing one on deploy.
+- **Free limits:** a batch without a crash touches no KV. One with crashes reads the day's count and up to 10 marks, and writes a mark per email and the count once: at most 20 writes a day, well under KV's 1,000.
+- **Anyone can post a crash,** as anyone can post a batch: ten made-up ones fill the day's cap, and the email repeats the batch's message, which only the allowlist's shape bounds (one line, 160 characters). Read an alert as a lead to check in the data, not as proof.
+- **To try it,** post a batch holding a `crash` with a new error name and see the email arrive. To send one again, delete its mark with `wrangler kv key delete --binding SIGHTINGS --remote <key>`, or list them with `wrangler kv key list --binding SIGHTINGS --remote`.
+
 ## The allowlist is the contract
 
 `src/core/allowlist.ts` is one file, imported by the app's core (`src/core/sharing.ts`) and by the Worker, as the Web view imports core. It lists the envelope, every event name and each field's shape, enumeration, bucket labels and maximum length.
@@ -58,7 +74,7 @@ npm --prefix collector run dev        # wrangler dev on localhost:8787, where a 
 npm run collector:deploy              # wrangler deploy, by hand (no CI deploys)
 ```
 
-- The tests call the Worker's `fetch` with stand-in bindings, to read the data points it writes and to make the limiter refuse.
+- The tests call the Worker's `fetch` with stand-in bindings, to read the data points it writes, to make the limiter refuse, and to read the alert emails and KV marks. They wait on the execution context, since the alert runs after the response.
 - A `Request` built in a test carries no `Content-Length`, so the tests set it. Over real HTTP the client does: check 411 and 413 with `curl` against `wrangler dev`, sending the 411 one chunked.
 - To see a development build's batch arrive, run `wrangler dev` and send the app to the background: its log shows `POST /v1/batch 204`.
 
