@@ -32,7 +32,7 @@ function appSharing(state: Partial<SharingState>) {
     },
     ask: async () => 'none',
     garden: async () => ({
-      empty: true,
+      installDay: '2026-12-05',
       plantCount: 0,
       digestOn: true,
       growingStartMonth: 3,
